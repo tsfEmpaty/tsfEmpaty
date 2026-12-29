@@ -1,11 +1,10 @@
-"""The working scene: Neovim edits profile.py, the terminal reruns it, the keys below go down in time.
+"""The working scene: Neovim edits profile.py, the terminal reruns it.
 
 Loop (one segment per `now` phrase):
   the cursor travels to the `now` line (j-presses, /search or NG — alternating),
   ci" wipes the old phrase, INSERT types the next one, Esc, :w, :!python %,
   and the terminal reprints the profile with the new `now` row marked.
 After the last phrase the file is back in its first state, so the loop is seamless.
-Keys and editor share one timeline inside one SVG; two images could drift apart.
 """
 from __future__ import annotations
 
@@ -13,12 +12,10 @@ import random
 
 from ..brand import ascii_key, ascii_planes
 from ..kit import CW, FS, INK, INSET, RADIUS, Timeline, body_fonts, esc, intervals, svg, tok_text
-from .keyboard import keycap, rows as key_rows
 
 LH = 22
 LABEL_COLS = 9
 PRINT = 0.045                                    # seconds per printed terminal row
-COMMAND_KEYS = [('ci"', "change"), ("esc", "esc"), (":w", "write"), ("run", "run")]
 
 KW, STR, ID, TYPE, PUN, FUN, CMT = (
     INK["lilac"], INK["frost"], INK["white"], INK["gray"], "#8791ab", INK["blue"], INK["gray"])
@@ -82,17 +79,14 @@ def schedule(quotes: list[str], now_idx: int, qcol: int, n_rows: int, now_row: i
     N = len(quotes)
     S = dict(mode=[(0, "NORMAL")], cmd=[(0, "")], showcmd=[(0, "")], mod=[(0, False)],
              cur=[(0, (0, 0, "block"))], quote={q: [] for q in quotes}, close=[(0, qcol + len(quotes[0]))],
-             runs=[], qwin={q: [] for q in quotes}, fresh=[], quiet=[],
-             keys={k: [] for _, k in COMMAND_KEYS})
+             runs=[], qwin={q: [] for q in quotes}, fresh=[])
     S["quote"][quotes[0]].append((0, len(quotes[0])))
     shown_q, shown_from = quotes[0], 0.0
     t = 0.0
     navs = ["j", "search", "G"]
     for i in range(N):
         old, new = quotes[i], quotes[(i + 1) % N]
-        t += 0.4
-        S["quiet"].append(t)                     # a moment when an information key may go down
-        t += 0.6
+        t += 1.0
         nav = navs[i % 3]
         if nav == "j":
             for ln in range(1, now_idx + 1):
@@ -117,7 +111,6 @@ def schedule(quotes: list[str], now_idx: int, qcol: int, n_rows: int, now_row: i
         for k, s in enumerate(["c", "ci", 'ci"']):
             S["showcmd"].append((t + k * 0.12, s))
         t += 0.4
-        S["keys"]["change"].append(t - 0.06)
         S["showcmd"].append((t, ""))
         S["quote"][old].append((t, 0))
         S["close"].append((t, qcol))
@@ -132,7 +125,6 @@ def schedule(quotes: list[str], now_idx: int, qcol: int, n_rows: int, now_row: i
             S["close"].append((t, qcol + k))
             S["cur"].append((t, (now_idx, qcol + k, "bar")))
         t += 0.45
-        S["keys"]["esc"].append(t - 0.06)
         S["mode"].append((t, "NORMAL"))
         S["cmd"].append((t, ""))
         S["cur"].append((t, (now_idx, qcol + len(new) - 1, "block")))
@@ -140,7 +132,6 @@ def schedule(quotes: list[str], now_idx: int, qcol: int, n_rows: int, now_row: i
         S["mode"].append((t, "COMMAND"))
         S["cmd"] += [(t, ":"), (t + 0.15, ":w")]
         t += 0.45
-        S["keys"]["write"].append(t - 0.06)
         S["mode"].append((t, "NORMAL"))
         S["cmd"].append((t, '"profile.py" written'))
         S["mod"].append((t, False))
@@ -151,7 +142,6 @@ def schedule(quotes: list[str], now_idx: int, qcol: int, n_rows: int, now_row: i
             S["cmd"].append((t, cmdline[:k]))
             t += 0.06
         t += 0.25
-        S["keys"]["run"].append(t - 0.06)
         S["mode"].append((t, "NORMAL"))
         S["runs"].append(t)
         # the `now` rows of the terminal swap at the moment their slot is reprinted
@@ -159,7 +149,6 @@ def schedule(quotes: list[str], now_idx: int, qcol: int, n_rows: int, now_row: i
         shown_q, shown_from = new, t + 0.3 + now_row * PRINT
         S["fresh"].append((shown_from, shown_from + 1.9))
         t += 0.3 + n_rows * PRINT + 3.0
-        S["quiet"].append(t - 1.0)
         S["showcmd"] += [(t, "g"), (t + 0.12, "gg")]
         t += 0.24
         S["showcmd"].append((t, ""))
@@ -342,25 +331,7 @@ def render(cfg) -> str:
                                                f'width="{CW:.0f}" height="17" fill="{INK["gray"]}"/>')
     sc.status(st_y, INSET, "utf-8 · python")
 
-    # ── the keyboard: information keys on the left, the keys Neovim is receiving on the right ──
-    deck, kh, gap, cmd_w = st_y + 60, 46, 8, 100
-    labels = [b["value"] for b in cfg["badges"]]
-    left_w = W - 2 * INSET - 2 * cmd_w - gap - 28
-    grid = key_rows(labels, left_w, 17, gap)
-    row_y = [deck + 24 + r * (kh + 14) for r in range(2)]
-    H = row_y[1] + kh + 30
-    sc.add(f'<rect y="{deck}" width="{W}" height="{H - deck}" fill="{INK["bg"]}"/>'
-           f'<rect y="{deck}" width="{W}" height="1" fill="{INK["edge"]}"/>')
-    slots, idx = sc.S["quiet"], 0
-    for r, row in enumerate(grid):
-        x = INSET
-        for lab, w in row:
-            sc.add(keycap(sc.tl, x, row_y[r], w, kh, lab, [slots[idx * len(slots) // len(labels)]]))
-            x, idx = x + w + gap, idx + 1
-    for i, (lab, key) in enumerate(COMMAND_KEYS):
-        sc.add(keycap(sc.tl, W - INSET - 2 * cmd_w - gap + (i % 2) * (cmd_w + gap), row_y[i // 2], cmd_w, kh, lab,
-                      sc.S["keys"][key], action=True))
-    return sc.finish(H, _label(cfg))
+    return sc.finish(st_y + 60, _label(cfg))
 
 
 def render_mobile(cfg) -> str:
@@ -378,9 +349,7 @@ def render_mobile(cfg) -> str:
     st_y = y0 + n * LH + 12
     ty = st_y + 60 + 14
     base = lambda i: ty + i * LH + 16
-    kh, gap = 46, 8
-    ky = base(8) + 4 + max(len(wrap(q.split(), cols, " ")) for q in cfg["now"]) * LH + 6
-    H = ky + kh + 26
+    H = base(8) + 4 + max(len(wrap(q.split(), cols, " ")) for q in cfg["now"]) * LH + 6
     sc.tabs(x, top)
     sc.editor(y0, W, x, x + 14, n)
     sc.status(st_y, x)
@@ -392,7 +361,4 @@ def render_mobile(cfg) -> str:
                   f'style="font-size:20px">{esc(cfg["name"])}</text>')
     sc.printed(5, f'<text x="{x + 150}" y="{base(4) + 18}" fill="{INK["gray"]}">{esc(cfg["role"])}</text>')
     sc.now(x, base(8) + 4, W - 2 * x + 20, cols, 5)
-    w = (W - 2 * x - 3 * gap) / 4
-    for i, (lab, key) in enumerate(COMMAND_KEYS):
-        sc.add(keycap(sc.tl, x + i * (w + gap), ky, w, kh, lab, sc.S["keys"][key], action=True))
     return sc.finish(H, _label(cfg))

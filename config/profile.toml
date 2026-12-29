@@ -53,23 +53,6 @@ items = ["Grafana", "OpenTelemetry", "Sentry"]
 label = "ai"
 items = ["RAG", "MCP", "pgvector", "Qdrant"]
 
-# Информационные клавиши под редактором, до 5 штук в два ряда. Грейд и опыт сюда не
-# дублируем: они уже видны в profile.py.
-[[badges]]
-value = "Python backend"
-
-[[badges]]
-value = "open source"
-
-[[badges]]
-value = "YouTube"
-
-[[badges]]
-value = "AI engineering"
-
-[[badges]]
-value = "cybersecurity"
-
 # ── проекты ──────────────────────────────────────────────────────────────────
 # Цифры (решённые задачи, звёзды) и код решений движок берёт из GitHub API при сборке;
 # Action пересобирает раз в день. Последний снимок — assets/stats.json.

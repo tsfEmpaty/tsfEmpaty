@@ -1,8 +1,8 @@
-"""Charcoal keycaps shared by the editor deck and the Submit button.
+"""Charcoal keycaps: the Run and Submit buttons of the Algorithms card.
 
 A key is a dark skirt, a slightly lighter top plane and a lit upper edge. Pressing
 moves the cap into its own shadow; the caller owns the clock, so a key can go down
-on the very frame the editor reacts.
+on the very frame the scene reacts.
 """
 from __future__ import annotations
 
@@ -39,23 +39,3 @@ def keycap(tl: Timeline, x: float, y: float, w: float, h: float, label: str, tim
             f'<rect x="{x + 9:.1f}" y="{y + 2:.1f}" width="{w - 18:.1f}" height="1" fill="{INK["slate"]}" opacity=".55"/>'
             f'{legend(text_off)}'
             f'<g opacity="{o}">{on}<rect {top} fill="{face_on}"/>{legend(text_on)}</g></g>')
-
-
-def rows(labels: list[str], width: float, fs: float, gap: float, pad: float = 26) -> list[list[tuple[str, float]]]:
-    """Labels → justified rows of (label, key width), split where the rows come out most even."""
-    need = [len(s) * fs * .6 + pad for s in labels]
-    if sum(need) + gap * (len(need) - 1) <= width:
-        cuts = [labels]
-        parts = [need]
-    else:
-        def cost(c):
-            return max(sum(need[:c]) + gap * (c - 1), sum(need[c:]) + gap * (len(need) - c - 1))
-        c = min(range(1, len(labels)), key=cost)
-        if cost(c) > width:
-            raise SystemExit(f"клавиши не помещаются в два ряда: {labels}")
-        cuts, parts = [labels[:c], labels[c:]], [need[:c], need[c:]]
-    out = []
-    for ls, ws in zip(cuts, parts):
-        spare = (width - sum(ws) - gap * (len(ws) - 1)) / len(ws)
-        out.append([(s, w + spare) for s, w in zip(ls, ws)])
-    return out
