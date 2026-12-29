@@ -10,7 +10,7 @@ from functools import partial
 from pathlib import Path
 
 from . import stats
-from .cards import algorithms, aura, divider, hero, nvim
+from .cards import algorithms, aura, divider, hero, nvim, slob_boy
 from .kit import still
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,6 +19,7 @@ CARDS = {                                                 # name → (desktop, p
     "hero": (hero.render, hero.render_mobile),
     "nvim": (nvim.render, nvim.render_mobile),
     "div_projects": (partial(divider.render, **_projects), partial(divider.render_mobile, **_projects)),
+    "slob_boy": (slob_boy.render, slob_boy.render_mobile),
     "algorithms": (algorithms.render, algorithms.render_mobile),
     "aura": (aura.render, aura.render_mobile),
 }
@@ -28,7 +29,7 @@ VARIANTS = {                                              # file suffix → medi
     ".mobile": PHONE,
     ".still": CALM,
 }
-NEEDS_STATS = {"algorithms", "aura"}
+NEEDS_STATS = {"slob_boy", "algorithms", "aura"}
 
 
 def load_config() -> dict:

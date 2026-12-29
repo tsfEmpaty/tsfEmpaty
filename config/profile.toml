@@ -74,6 +74,13 @@ value = "cybersecurity"
 # Цифры (решённые задачи, звёзды) и код решений движок берёт из GitHub API при сборке;
 # Action пересобирает раз в день. Последний снимок — assets/stats.json.
 
+[slob_boy]
+repo = "tsfEmpaty/slob-boy"
+title = "Slob Boy"
+subtitle = "Draw with dots"
+# факты под маскотом; {version} (последний релиз) и {stars} подставляются из API
+facts = [["Dither styles", "73"], ["Palettes", "44"], ["Release", "{version}"]]
+
 [algorithms]
 repo = "tsfEmpaty/Algorithms"
 tagline = "Classic patterns, not memorized answers"

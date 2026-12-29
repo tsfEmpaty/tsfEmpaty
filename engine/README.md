@@ -31,6 +31,9 @@ uv run python -m engine build --offline       # без GitHub API: цифры п
 * `engine/cards/keyboard.py` — сама клавиша `keycap()`; ею же нарисован Submit в Algorithms.
 * `engine/cards/divider.py` — разделитель `02 · PROJECTS`: линейка с тиками и контурные линии.
   Фон прозрачный, цвета читаются на светлой и тёмной странице.
+* `engine/cards/slob_boy.py` — `Slob Boy`: окно студии с разделителем «до / после», три стиля по кругу, маскот
+  Слобби. Картинки в `engine/art/slob_boy/` — настоящие рендеры программы; если они изменятся в репо slob-boy,
+  перерезать: `uv run --with pillow python engine/art/make_slob_boy.py <папка slob-boy>`.
 * `engine/cards/algorithms.py` — `Algorithms` в духе LeetCode: слева кольцо, полосы сложности и чипы источников, справа редактор с Run / Submit, где по очереди «сабмитятся»
   задачи из `showcase` (Pending → Judging → Accepted + сложность из комментария `# O(...)`).
 * `engine/cards/aura.py` — тема Aura Dark: окно Logseq в настоящих цветах темы (`AU`, не бренд),

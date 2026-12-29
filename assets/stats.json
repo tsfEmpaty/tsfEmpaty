@@ -1,5 +1,13 @@
 {
   "repos": {
+    "tsfEmpaty/slob-boy": {
+      "stars": 1,
+      "forks": 0,
+      "language": "Rust",
+      "license": "MIT",
+      "branch": "main",
+      "version": "v1.4.0"
+    },
     "tsfEmpaty/Algorithms": {
       "stars": 1,
       "forks": 0,

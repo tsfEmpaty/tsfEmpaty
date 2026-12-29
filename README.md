@@ -41,6 +41,27 @@ on pgvector and Qdrant. I started out in application security and still love it.
 </p>
 <!-- ENGINE:DIV_PROJECTS:END -->
 
+### [Slob Boy](https://github.com/tsfEmpaty/slob-boy)
+
+A desktop studio that turns images and video into dots. It has 73 dither styles and 44 palettes, and you can stack
+glow, glitch and other effects on top. I wrote it in Rust, and it's free for Windows, macOS and Linux:
+[download it](https://github.com/tsfEmpaty/slob-boy/releases/latest) or [watch the film](https://youtu.be/Jko3VKla9Tg).
+
+The planet on the card is real output from the app. The pile of letters is Slobby, who lives in its controls panel.
+
+<!-- ENGINE:SLOB_BOY:START -->
+<p align="center">
+  <a href="https://github.com/tsfEmpaty/slob-boy">
+  <picture>
+    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="./assets/slob_boy.mobile.still.svg"/>
+    <source media="(max-width: 640px)" srcset="./assets/slob_boy.mobile.svg"/>
+    <source media="(prefers-reduced-motion: reduce)" srcset="./assets/slob_boy.still.svg"/>
+    <img src="./assets/slob_boy.svg" alt="Slob Boy: a divider turns a picture of a ringed planet into dots, in Floyd-Steinberg, Bayer Matrix, Atkinson. Slobby, the ASCII mascot, watches." width="100%"/>
+  </picture>
+  </a>
+</p>
+<!-- ENGINE:SLOB_BOY:END -->
+
 ### [Algorithms](https://github.com/tsfEmpaty/Algorithms)
 
 My solutions to classic problems in Python, from AlgoExpert and Grokking Algorithms so far, with LeetCode, NeetCode

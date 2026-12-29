@@ -141,6 +141,14 @@ class Timeline:
         return (f'<animateTransform attributeName="transform" type="translate" values="{vals}" keyTimes="{keys}" '
                 f'dur="{self.P:.3f}s" repeatCount="indefinite"/>')
 
+    def slide_x(self, points: list[tuple[float, float]]) -> str:
+        """Eased horizontal travel through (time, px) points. The caller writes the t=0 transform itself."""
+        vals = ";".join(f"{_fmt(float(v))} 0" for _, v in points)
+        keys = ";".join(f"{min(t / self.P, 1):.5f}" for t, _ in points)
+        ease = ";".join([".45 0 .2 1"] * (len(points) - 1))
+        return (f'<animateTransform attributeName="transform" type="translate" values="{vals}" keyTimes="{keys}" '
+                f'calcMode="spline" keySplines="{ease}" dur="{self.P:.3f}s" repeatCount="indefinite"/>')
+
     def vis(self, intervals: list[tuple[float, float]]) -> tuple[str, str]:
         """Visible during the given [a, b) intervals → (initial opacity, <animate>)."""
         ev: list[tuple[float, object]] = [(0.0, 0)]

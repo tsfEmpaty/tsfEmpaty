@@ -80,7 +80,9 @@ def _algorithms(spec: dict, meta: dict) -> dict:
 
 
 def fetch(cfg: dict) -> dict:
-    repos = {cfg[k]["repo"]: _repo(cfg[k]["repo"]) for k in ("algorithms", "aura")}
+    repos = {cfg[k]["repo"]: _repo(cfg[k]["repo"]) for k in ("slob_boy", "algorithms", "aura")}
+    app = cfg["slob_boy"]["repo"]
+    repos[app]["version"] = _get(f"{API}/repos/{app}/releases/latest")["tag_name"]
     algo = cfg["algorithms"]
     return dict(repos=repos, algorithms=_algorithms(algo, repos[algo["repo"]]))
 
