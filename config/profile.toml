@@ -4,22 +4,24 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 name       = "David Chapanyan"
+headline   = "Python & AI · Open Source · YouTube"   # под логотипом DavoDev в шапке
 grade      = "Senior"
-role       = "Backend Engineer"
-experience = "5+ years"
-focus      = "payments, ledgers, event-driven"
+role       = "Backend & AI Engineer"
+experience = "5 years"
+focus      = "payments, RAG, AI agents"
 
 # GitHub-логин: нужен, чтобы в README были абсолютные ссылки с ?v=хэш
 # (так GitHub не показывает старую закэшированную картинку). Пусто = относительные пути.
 github_user = ""
 
 # Фразы, которые nvim по очереди вписывает в поле `now`.
-# В редакторе влезает до 41 символа, в терминале длинные переносятся на 2 строки.
+# До 36 символов: столько влезает в редактор на телефоне (длиннее — сборка скажет).
 now = [
   "moving accruals from batch to Kafka",
-  "idempotent ledgers in PostgreSQL",
-  "reconciling payouts with providers",
-  "p95 accrual lag: 50 min to 30 s",
+  "shipping AI agents to production",
+  "working on open source",
+  "hybrid search: pgvector and Qdrant",
+  "making videos for YouTube",
 ]
 
 # Группы стека: в коде идут одним кортежем, в neofetch-выводе — по строкам.
@@ -47,41 +49,26 @@ items = ["Docker", "k8s", "CI/CD"]
 label = "observe"
 items = ["Grafana", "OpenTelemetry", "Sentry"]
 
-# Клавиши над редактором. color: teal | blue | violet | orange | pink | yellow | green | dark
+[[stack]]
+label = "ai"
+items = ["RAG", "MCP", "pgvector", "Qdrant"]
+
+# Информационные клавиши под редактором, до 5 штук в два ряда. Грейд и опыт сюда не
+# дублируем: они уже видны в profile.py.
 [[badges]]
-label = "lang"
-value = "Python first"
-color = "teal"
+value = "Python backend"
 
 [[badges]]
-label = "grade"
-value = "Senior"
-color = "violet"
+value = "open source"
 
 [[badges]]
-label = "experience"
-value = "5+ years"
-color = "blue"
+value = "YouTube"
 
 [[badges]]
-label = "domain"
-value = "payments · fintech"
-color = "yellow"
+value = "AI engineering"
 
 [[badges]]
-label = "daily driver"
-value = "Kafka · PostgreSQL"
-color = "orange"
-
-[[badges]]
-label = "security"
-value = "first"
-color = "dark"
-
-[[badges]]
-label = "mindset"
-value = "idempotent by design"
-color = "pink"
+value = "cybersecurity"
 
 # ── проекты ──────────────────────────────────────────────────────────────────
 # Цифры (решённые задачи, звёзды) и код решений движок берёт из GitHub API при сборке;
@@ -92,24 +79,25 @@ repo = "tsfEmpaty/Algorithms"
 tagline = "Classic patterns, not memorized answers"
 # папка-источник в репо → подпись на карточке (порядок = порядок чипов)
 sources = { algoexpert = "AlgoExpert", grokking_algorithms = "Grokking", leetcode = "LeetCode", neetcode = "NeetCode", codewars = "Codewars" }
-# задачи, которые карточка по очереди «сабмитит» (папка с solution*.py)
+# задачи, которые карточка по очереди «сабмитит» (папка с solution*.py); первая — в стоп-кадре
 showcase = [
-  "algoexpert/easy/NthFibonacci",
   "algoexpert/medium/LongestPeak",
   "algoexpert/hard/ShiftLinkedList",
+  "algoexpert/easy/NthFibonacci",
 ]
 
 [aura]
 repo = "tsfEmpaty/logseq-aura-dark-theme"
-kicker = "Logseq theme"
 title = "Aura Dark"
 subtitle = "for Logseq"
-# описание слева, по строке (до 40 символов)
+# описание слева, по строке (до 30 символов)
 about = [
-  "Deep purple dark theme for Logseq,",
-  "ported from the Aura Dark VS Code theme.",
-  "Whole UI, code blocks, bundled Nerd Font.",
+  "Sidebar, pages, tasks and",
+  "code blocks, all drawn from",
+  "the same seven colors.",
 ]
+# факты под описанием; {stars} подставляется из API
+facts = [["Clicks to install", "1"], ["Fonts to install", "0"], ["Stars", "{stars}"]]
 # блок в превью, который печатается и стирается по кругу (до 40 символов);
 # {stars} подставляется из API
 typing = [

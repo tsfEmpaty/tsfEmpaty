@@ -22,56 +22,85 @@ FONT_DIR = Path(__file__).parent / "fonts"
 FS = 15                 # base font size, px
 CW = FS * 0.6           # JetBrains Mono advance is exactly 0.6 em
 
-# Tokyo Night (night) — the colours most nvim screenshots are recognised by.
-PAL = dict(
-    bg="#1a1b26", bg_dark="#16161e", bg_hl="#292e42", border="#2f334d",
-    fg="#c0caf5", fg_dark="#a9b1d6", comment="#565f89", gutter="#3b4261",
-    gutter_hi="#737aa2", blue="#7aa2f7", cyan="#7dcfff", teal="#73daca",
-    green="#9ece6a", magenta="#bb9af7", orange="#ff9e64", yellow="#e0af68",
-    red="#f7768e", punct="#89ddff", type="#2ac3de",
+# DavoDev · Contour (Aura × Nord). Every card draws from here; only the Logseq
+# window in aura.py keeps its own palette, because there the palette is the product.
+INK = dict(
+    bg="#17181f",        # graphite: main ground
+    deep="#10131c",      # recesses, deepest shadow
+    raised="#1e1f29",    # active editor plane
+    edge="#2a2c3a",      # separators, inactive tracks
+    slate="#5e81ac",     # contour midtones, structure
+    white="#eceff4",     # wordmark, key face, the values that matter
+    soft="#d8dee9",      # secondary headings, body copy
+    gray="#aab4c8",      # metadata, comments
+    dim="#69728c",       # line numbers, inactive tabs
+    blue="#82aaff",      # action: cursor, selection, focus
+    frost="#88c0d0",     # result: output, success
+    lilac="#c792ea",     # second plane: syntax, reflected light
 )
+INSET = 44               # left text edge shared by every card
+RADIUS = 10
 
 REDUCED = "@media (prefers-reduced-motion:reduce){*{animation:none!important}}"
-
 
 def esc(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
 # ── fonts ────────────────────────────────────────────────────────────────────
+MONO, SANS = "JBM", "INT"          # sans is used through <text class="s">
 _FACES = {
-    (400, "normal"): "jetbrains-mono-latin-400-normal.woff2",
-    (700, "normal"): "jetbrains-mono-latin-700-normal.woff2",
-    (400, "italic"): "jetbrains-mono-latin-400-italic.woff2",
+    (MONO, 400, "normal"): "jetbrains-mono-latin-400-normal.woff2",
+    (MONO, 700, "normal"): "jetbrains-mono-latin-700-normal.woff2",
+    (MONO, 400, "italic"): "jetbrains-mono-latin-400-italic.woff2",
+    (SANS, 600, "normal"): "inter-latin-600-normal.woff2",
 }
+_SANS_TEXT = re.compile(r'<text class="s".*?</text>', re.S)
 
 
-def font_css(text: str, faces=((400, "normal"), (700, "normal"))) -> str:
-    """@font-face rules with the faces subset to exactly the characters used."""
+def _face(face, text: str) -> str:
+    """One @font-face, subset to exactly the characters used."""
+    family, weight, style = face
+    # recalcTimestamp=False: same text → byte-identical SVG, so CI commits only real changes
+    f = TTFont(FONT_DIR / _FACES[face], recalcTimestamp=False)
+    opts = subset.Options()
+    opts.flavor = "woff2"
+    opts.layout_features = ["kern"] if family == SANS else []
+    sub = subset.Subsetter(opts)
+    sub.populate(text=text + " ")
+    sub.subset(f)
+    buf = io.BytesIO()
+    f.flavor = "woff2"
+    f.save(buf)
+    b64 = base64.b64encode(buf.getvalue()).decode()
+    return (f"@font-face{{font-family:{family};font-weight:{weight};font-style:{style};"
+            f"src:url(data:font/woff2;base64,{b64}) format(\"woff2\")}}")
+
+
+def body_fonts(body: str) -> str:
+    """CSS with the faces the finished body really uses; warns about glyphs a font lacks."""
+    sans = plain("".join(_SANS_TEXT.findall(body)))
+    mono = plain(_SANS_TEXT.sub("", body))
+    faces = []
+    if mono.strip():
+        faces.append((MONO, 400, "normal"))
+        if 'font-weight="700"' in body:
+            faces.append((MONO, 700, "normal"))
+        if 'font-style="italic"' in body:
+            faces.append((MONO, 400, "italic"))
+    if sans.strip():
+        faces.append((SANS, 600, "normal"))
     rules = []
-    for weight, style in faces:
-        # recalcTimestamp=False: same text → byte-identical SVG, so CI commits only real changes
-        f = TTFont(FONT_DIR / _FACES[(weight, style)], recalcTimestamp=False)
-        opts = subset.Options()
-        opts.flavor = "woff2"
-        opts.layout_features = []
-        sub = subset.Subsetter(opts)
-        sub.populate(text=text + " ")
-        sub.subset(f)
-        buf = io.BytesIO()
-        f.flavor = "woff2"
-        f.save(buf)
-        b64 = base64.b64encode(buf.getvalue()).decode()
-        rules.append(f"@font-face{{font-family:JBM;font-weight:{weight};font-style:{style};"
-                     f"src:url(data:font/woff2;base64,{b64}) format(\"woff2\")}}")
-    return "".join(rules) + (f"text{{font-family:JBM,ui-monospace,SFMono-Regular,Menlo,Consolas,"
-                             f"monospace;font-size:{FS}px;white-space:pre}}")
-
-
-def missing_glyphs(text: str) -> set[str]:
-    cmap = TTFont(FONT_DIR / _FACES[(400, "normal")]).getBestCmap()
-    return {c for c in set(text) if ord(c) not in cmap and c not in "\n\t"}
-
+    for face in faces:
+        text = sans if face[0] == SANS else mono
+        cmap = TTFont(FONT_DIR / _FACES[face]).getBestCmap()
+        if miss := {c for c in text if ord(c) not in cmap and c not in "\n\t"}:
+            print(f"  ! нет в шрифте {face[0]}: {''.join(sorted(miss))}")
+        rules.append(_face(face, "".join(sorted(set(text)))))
+    return "".join(rules) + (
+        f"text{{font-family:{MONO},ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;"
+        f"font-size:{FS}px;white-space:pre}}"
+        f".s{{font-family:{SANS},system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-weight:600}}")
 
 # ── timeline ─────────────────────────────────────────────────────────────────
 class Timeline:
@@ -103,6 +132,14 @@ class Timeline:
         keys = ";".join(f"{k:.5f}" for k in kt)
         return (f'<animate attributeName="{attr}" values="{vals}" keyTimes="{keys}" '
                 f'dur="{self.P:.3f}s" calcMode="discrete" repeatCount="indefinite"/>')
+
+    def glide_y(self, points: list[tuple[float, float]], depth: float) -> str:
+        """Smooth vertical travel through (time, 0…1) points — a key going down and coming back."""
+        pts = [p for i, p in enumerate(points) if i == 0 or p[0] > points[i - 1][0]]
+        vals = ";".join(f"0 {_fmt(v * depth)}" for _, v in pts)
+        keys = ";".join(f"{min(t / self.P, 1):.5f}".rstrip("0").rstrip(".") for t, _ in pts)
+        return (f'<animateTransform attributeName="transform" type="translate" values="{vals}" keyTimes="{keys}" '
+                f'dur="{self.P:.3f}s" repeatCount="indefinite"/>')
 
     def vis(self, intervals: list[tuple[float, float]]) -> tuple[str, str]:
         """Visible during the given [a, b) intervals → (initial opacity, <animate>)."""
@@ -149,15 +186,6 @@ def plain(markup: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", "", markup))
 
 
-def body_fonts(body: str, faces=((400, "normal"), (700, "normal"))) -> str:
-    """font_css for whatever text the finished body contains; warns about glyphs the font lacks."""
-    text = plain(body)
-    miss = missing_glyphs(text)
-    if miss:
-        print(f"  ! нет в шрифте: {''.join(sorted(miss))}")
-    return font_css(text, faces)
-
-
 def star(cx: float, cy: float, r: float, col: str) -> str:
     """Five-point star (the font subset has no ★)."""
     pts = []
@@ -168,7 +196,27 @@ def star(cx: float, cy: float, r: float, col: str) -> str:
     return f'<polygon points="{" ".join(pts)}" fill="{col}"/>'
 
 
+def table(x: float, y: float, w: float, rows, step: float = 24) -> str:
+    """Name on the left, count on the right, digits in one column. rows: (name, count, dot colour | None)."""
+    out = []
+    for i, (name, cnt, dot) in enumerate(rows):
+        yy, tx = y + i * step, x
+        if dot:
+            out.append(f'<rect x="{x}" y="{yy - 9}" width="8" height="8" rx="2" fill="{dot}"/>')
+            tx += 17
+        out.append(f'<text x="{tx}" y="{yy}" fill="{INK["gray"] if cnt else INK["dim"]}">{esc(name)}</text>'
+                   f'<text x="{x + w}" y="{yy}" fill="{INK["white"] if cnt else INK["dim"]}" text-anchor="end">{cnt}</text>')
+    return "".join(out)
+
+
 def svg(w: float, h: float, label: str, css: str, defs: str, body: str) -> str:
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:.0f}" height="{h:.0f}" '
             f'viewBox="0 0 {w:.0f} {h:.0f}" role="img" aria-label="{esc(label)}">'
             f"<title>{esc(label)}</title><style>{css}{REDUCED}</style><defs>{defs}</defs>{body}</svg>")
+
+
+def still(svg_text: str) -> str:
+    """The t=0 frame without any motion, for visitors who prefer reduced motion.
+    CSS cannot stop SMIL, so the <animate> elements are removed."""
+    out = re.sub(r"<(animate|animateTransform)\b[^>]*/>", "", svg_text)
+    return out.replace("</style>", "*{animation:none!important}</style>", 1)

@@ -31,19 +31,6 @@
     },
     "showcase": [
       {
-        "path": "algoexpert/easy/NthFibonacci",
-        "name": "Nth Fibonacci",
-        "difficulty": "easy",
-        "complexity": "O(n) time | O(1) space",
-        "code": [
-          "def getNthFib(n):",
-          "    a, b = 0, 1",
-          "    for _ in range(n - 1):",
-          "        a, b = b, a + b",
-          "    return a"
-        ]
-      },
-      {
         "path": "algoexpert/medium/LongestPeak",
         "name": "Longest Peak",
         "difficulty": "medium",
@@ -81,6 +68,19 @@
           "        return head",
           "",
           "    newTailPosition = listLength - offset if k > 0 else offset"
+        ]
+      },
+      {
+        "path": "algoexpert/easy/NthFibonacci",
+        "name": "Nth Fibonacci",
+        "difficulty": "easy",
+        "complexity": "O(n) time | O(1) space",
+        "code": [
+          "def getNthFib(n):",
+          "    a, b = 0, 1",
+          "    for _ in range(n - 1):",
+          "        a, b = b, a + b",
+          "    return a"
         ]
       }
     ]

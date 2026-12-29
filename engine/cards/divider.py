@@ -1,53 +1,54 @@
-"""Section divider: `01 · PROFILE` plate on a tick ruler, a glint sweeping along it.
+"""Section divider: a tracked index, a fine tick rule, and the ridge briefly rising out of it.
 
-Transparent background, so it sits on GitHub's light and dark page alike;
-only the plate is filled, to keep its label readable on both.
+The ridge peaks at the same x as the one in the masthead. The background is transparent,
+so every colour here is a midtone that holds on GitHub's light and dark pages alike.
 """
 from __future__ import annotations
 
-from ..kit import PAL, body_fonts, esc, svg
+import math
 
-W, H = 1000, 52
-BASE = 30                # ruler baseline
-LFS, SPACING = 13, 3     # label font size, letter-spacing
-SWEEP = 7.0              # seconds for the glint to cross the card
-C = PAL
+from ..brand import ridge_gradient, smooth
+from ..kit import INK, INSET, body_fonts, esc, svg
+
+LFS, TRACK = 14, 3                               # label size, letter-spacing
+DRIFT = 18
+
+
+def _bump(x, c, l, r):
+    return math.exp(-((x - c) / (l if x < c else r)) ** 2)
+
+
+def _draw(num: int, title: str, W: int, H: int, inset: int, peak: float) -> str:
+    base = H - 20
+    label = f"{num:02d} · {title.upper()}"
+    x0 = inset + len(label) * (LFS * .6 + TRACK) + 18
+    x1 = W - inset
+    ticks = "".join(f'<path d="M{x:.0f} {base}v{-9 if i % 10 == 0 else -4}"/>'
+                    for i, x in enumerate(x0 + 9 * k for k in range(int((x1 - x0) / 9) + 1)))
+    xs = [x0 + (x1 - x0) * k / 38 for k in range(39)]
+
+    def path(i, shift):
+        c, k = peak * W - 7 * i + shift, 1 - i / 6
+        return smooth([(x, base - (base - 8) * k * (_bump(x, c, 52 + 4 * i, 40 + 7 * i)
+                                                    + .42 * _bump(x, c + 118 - 5 * i, 44, 60))) for x in xs])
+
+    lines = "".join(
+        f'<path d="{path(i, 0)}" opacity="{.9 - .11 * i:.2f}"><animate attributeName="d" '
+        f'values="{path(i, 0)};{path(i, 8)};{path(i, 0)}" keyTimes="0;.5;1" dur="{DRIFT}s" calcMode="spline" '
+        f'keySplines=".45 0 .55 1;.45 0 .55 1" repeatCount="indefinite"/></path>' for i in range(6))
+    p = peak
+    grad = ridge_gradient(W, ((0, "slate"), (p - .16, "slate"), (p - .08, "lilac"), (p - .03, "blue"), (p + .01, "frost"),
+                              (p + .08, "blue"), (p + .17, "slate"), (1, "slate")))
+    body = (f'<g stroke="{INK["slate"]}" stroke-width="1" opacity=".5">{ticks}</g>'
+            f'<g fill="none" stroke="url(#ridge)" stroke-width="1.2">{lines}</g>'
+            f'<text x="{inset}" y="{base}" fill="{INK["slate"]}" font-weight="700" '
+            f'style="font-size:{LFS}px;letter-spacing:{TRACK}px">{esc(label)}</text>')
+    return svg(W, H, label, body_fonts(body), grad, body)
 
 
 def render(cfg, num: int, title: str) -> str:
-    label = f"{num:02d} · {title.upper()}"
-    tw = len(label) * (LFS * 0.6 + SPACING) - SPACING
-    cx, hw = W / 2, tw / 2 + 22
-    gap = (cx - hw - 26, cx + hw + 26)                 # ruler stops this far from the plate
+    return _draw(num, title, 1000, 84, INSET, .765)
 
-    ticks = []
-    for i, x in enumerate(range(16, W - 15, 12)):
-        if gap[0] < x < gap[1]:
-            continue
-        major = i % 8 == 0
-        h = 12 if major else 5
-        ticks.append(f'<rect x="{x}" y="{BASE - h / 2:.1f}" width="1" height="{h}"/>')
-    ticks = "".join(ticks)
 
-    defs = (
-        f'<linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
-        f'<stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>'
-        f'<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="{W}" height="{H}">'
-        f'<rect x="-240" y="0" width="240" height="{H}" fill="url(#g)">'
-        f'<animate attributeName="x" values="-240;{W}" dur="{SWEEP}s" repeatCount="indefinite"/></rect></mask>')
-
-    plate = (f"M{cx - hw - 12:.1f} {BASE + 10} L{cx - hw:.1f} {BASE - 14} "
-             f"L{cx + hw:.1f} {BASE - 14} L{cx + hw + 12:.1f} {BASE + 10} Z")
-    body = (
-        f'<rect x="16" y="{BASE}" width="{gap[0] - 16:.1f}" height="1" fill="{C["gutter"]}" opacity=".6"/>'
-        f'<rect x="{gap[1]:.1f}" y="{BASE}" width="{W - 16 - gap[1]:.1f}" height="1" fill="{C["gutter"]}" opacity=".6"/>'
-        f'<g fill="{C["gutter_hi"]}" opacity=".7">{ticks}</g>'
-        # the glint: bright copy of the ruler, seen only through the moving mask
-        f'<g mask="url(#m)"><g fill="{C["cyan"]}">{ticks}</g>'
-        f'<rect x="16" y="{BASE - 0.5}" width="{W - 32}" height="2" fill="{C["teal"]}"/></g>'
-        f'<path d="{plate}" fill="{C["bg"]}" stroke="{C["teal"]}" stroke-width="1.4" stroke-linejoin="round"/>'
-        f'<text x="{cx:.1f}" y="{BASE + 3.5:.1f}" text-anchor="middle" font-weight="700" '
-        f'style="font-size:{LFS}px;letter-spacing:{SPACING}px">'
-        f'<tspan fill="{C["teal"]}">{num:02d}</tspan><tspan fill="{C["comment"]}"> · </tspan>'
-        f'<tspan fill="{C["fg"]}">{esc(title.upper())}</tspan></text>')
-    return svg(W, H, label, body_fonts(body), defs, body)
+def render_mobile(cfg, num: int, title: str) -> str:
+    return _draw(num, title, 440, 72, 24, .70)

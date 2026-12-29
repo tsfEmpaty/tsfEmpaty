@@ -1,78 +1,69 @@
-"""The header card: a Neovim session that edits profile.py forever.
+"""The working scene: Neovim edits profile.py, the terminal reruns it, the keys below go down in time.
 
 Loop (one segment per `now` phrase):
-  cursor travels to the `now` line (j-presses, /search or NG — alternating),
+  the cursor travels to the `now` line (j-presses, /search or NG — alternating),
   ci" wipes the old phrase, INSERT types the next one, Esc, :w, :!python %,
-  and the terminal split on the right reprints the neofetch-style profile.
+  and the terminal reprints the profile with the new `now` row marked.
 After the last phrase the file is back in its first state, so the loop is seamless.
+Keys and editor share one timeline inside one SVG; two images could drift apart.
 """
 from __future__ import annotations
 
 import random
 
-from ..kit import CW, FS, PAL, Timeline, body_fonts, esc, intervals, svg, tok_text
+from ..brand import ascii_key, ascii_planes
+from ..kit import CW, FS, INK, INSET, RADIUS, Timeline, body_fonts, esc, intervals, svg, tok_text
+from .keyboard import keycap, rows as key_rows
 
-W = 1000
 LH = 22
-TOP = 34            # bufferline height
-PAD = 12            # gap under the bufferline
-LEFT_W = 596        # editor pane width
-GUT_NUM_X = 46      # right edge of line numbers
-CODE_X = 62
-TERM_X = LEFT_W + 22
-TERM_COLS = int((W - TERM_X - 14) // CW)
 LABEL_COLS = 9
+PRINT = 0.045                                    # seconds per printed terminal row
+COMMAND_KEYS = [('ci"', "change"), ("esc", "esc"), (":w", "write"), ("run", "run")]
 
-C = PAL
-KW, STR, TYPE, ATTR, PUN, DEC, FUN, CMT, NUM = (
-    C["magenta"], C["green"], C["type"], C["teal"], C["punct"], C["yellow"], C["blue"], C["comment"], C["orange"])
+KW, STR, ID, TYPE, PUN, FUN, CMT = (
+    INK["lilac"], INK["frost"], INK["white"], INK["gray"], "#8791ab", INK["blue"], INK["gray"])
+MODE = {"NORMAL": INK["blue"], "INSERT": INK["frost"], "COMMAND": INK["lilac"]}
 
 
 # ── the python file ─────────────────────────────────────────────────────────
-def build_code(cfg) -> tuple[list[list[tuple]], int, int]:
-    """Lines of (text, colour[, 'b'|'i']) tokens, index of the `now` line, column of its phrase."""
-    L: list[list[tuple]] = []
-    L.append([("# profile.py · this file edits itself", CMT, "i")])
-    L.append([("from", KW), (" dataclasses ", C["fg"]), ("import", KW), (" dataclass", C["fg"])])
-    L.append([])
-    L.append([])
-    L.append([("@dataclass", DEC), ("(", PUN), ("frozen", C["fg"]), ("=", PUN), ("True", NUM), (")", PUN)])
-    L.append([("class", KW), (" Engineer", TYPE), (":", PUN)])
+def _quoted(v: str) -> list[tuple]:
+    return [(f'"{v}"', STR)]
 
-    def field(name, typ, value_tokens):
-        return [("    ", C["fg"]), (name, ATTR), (": ", PUN), (typ, TYPE), (" = ", PUN)] + value_tokens
 
-    s = lambda v: [('"', STR), (v, STR), ('"', STR)]
-    L.append(field("name", "str", s(cfg["name"])))
-    L.append(field("grade", "str", s(cfg["grade"])))
-    L.append(field("exp", "str", s(cfg["experience"])))
-    L.append(field("role", "str", s(cfg["role"])))
+def build_code(cfg, cols: int) -> tuple[list[list[tuple]], int, int]:
+    """Lines of (text, colour[, 'i']) tokens, index of the `now` line, column of its phrase."""
+    L: list[list[tuple]] = [
+        [("# profile.py · this file edits itself", CMT, "i")],
+        [("from", KW), (" dataclasses ", ID), ("import", KW), (" dataclass", ID)],
+        [], [],
+        [("@dataclass", KW), ("(", PUN), ("frozen", ID), ("=", PUN), ("True", KW), (")", PUN)],
+        [("class", KW), (" Engineer", ID), (":", PUN)],
+    ]
+
+    def field(name, typ, value):
+        return [("    ", ID), (name, ID), (": ", PUN), (typ, TYPE), (" = ", PUN)] + value
+
+    for name, key in (("name", "name"), ("grade", "grade"), ("exp", "experience"), ("role", "role")):
+        L.append(field(name, "str", _quoted(cfg[key])))
     L.append(field("stack", "tuple", [("(", PUN)]))
-    items = [i for g in cfg["stack"] for i in g["items"]]
-    line: list[tuple] = [("        ", C["fg"])]
-    width = 8
-    max_cols = int((LEFT_W - CODE_X - 10) // CW)
-    for it in items:
-        piece = len(it) + 4  # "it", + space
-        if width + piece > max_cols and width > 8:
+    line, width = [("        ", ID)], 8
+    for it in (i for g in cfg["stack"] for i in g["items"]):
+        piece = len(it) + 4                      # "it", + space
+        if width + piece > cols and width > 8:
             L.append(line)
-            line, width = [("        ", C["fg"])], 8
+            line, width = [("        ", ID)], 8
         line += [(f'"{it}"', STR), (", ", PUN)]
         width += piece
-    L.append(line)
-    L.append([("    ", C["fg"]), (")", PUN)])
-    L.append(field("focus", "str", s(cfg["focus"])))
+    L += [line, [("    ", ID), (")", PUN)], field("focus", "str", _quoted(cfg["focus"]))]
     now_idx = len(L)
-    L.append(field("now", "str", [('"', STR)]))        # phrase + closing quote are animated
-    qcol = len("    now: str = \"")
-    L.append([])
-    L.append([])
-    L.append([("if", KW), (" __name__ ", C["fg"]), ("==", PUN), (' "__main__"', STR), (":", PUN)])
-    L.append([("    Engineer", TYPE), ("().", PUN), ("neofetch", FUN), ("()", PUN)])
-    return L, now_idx, qcol
+    L.append(field("now", "str", [('"', STR)]))  # phrase + closing quote are animated
+    L += [[], [],
+          [("if", KW), (" __name__ ", ID), ("==", PUN), (' "__main__"', STR), (":", PUN)],
+          [("    Engineer", ID), ("().", PUN), ("neofetch", FUN), ("()", PUN)]]
+    return L, now_idx, len('    now: str = "')
 
 
-def wrap(words: list[str], width: int, sep=" · ") -> list[str]:
+def wrap(words: list[str], width: int, sep: str = " · ") -> list[str]:
     lines, cur = [], ""
     for w in words:
         cand = w if not cur else cur + sep + w
@@ -81,50 +72,26 @@ def wrap(words: list[str], width: int, sep=" · ") -> list[str]:
             cur = w
         else:
             cur = cand
-    if cur:
-        lines.append(cur)
-    return lines
-
-
-# ── the neofetch output ─────────────────────────────────────────────────────
-def build_output(cfg) -> tuple[list[dict], dict[str, list[dict]]]:
-    """Static output rows and, per phrase, the rows of the `now` entry."""
-    vw = TERM_COLS - LABEL_COLS
-    rows: list[dict] = [
-        dict(kind="name", text=cfg["name"].upper()),
-        dict(kind="text", parts=[(f'{cfg["grade"]} · {cfg["role"]} · {cfg["experience"]}', C["magenta"], "b")]),
-        dict(kind="rule"),
-    ]
-    for g in cfg["stack"]:
-        for k, chunk in enumerate(wrap(g["items"], vw)):
-            rows.append(dict(kind="text", parts=[((g["label"] if k == 0 else "").ljust(LABEL_COLS), C["cyan"], "b"),
-                                                 (chunk, C["fg"], "")]))
-    for k, chunk in enumerate(wrap(cfg["focus"].split(), vw, " ")):
-        rows.append(dict(kind="text", parts=[(("focus" if k == 0 else "").ljust(LABEL_COLS), C["cyan"], "b"),
-                                             (chunk, C["fg"], "")]))
-    now_rows = {}
-    for q in cfg["now"]:
-        parts = wrap(q.split(), vw, " ")
-        now_rows[q] = [dict(kind="text", parts=[(("now" if k == 0 else "").ljust(LABEL_COLS), C["yellow"], "b"),
-                                                (chunk, C["green"], "")]) for k, chunk in enumerate(parts)]
-    return rows, now_rows
+    return lines + [cur] if cur else lines
 
 
 # ── schedule ────────────────────────────────────────────────────────────────
-def schedule(cfg, now_idx: int, qcol: int, n_out: int):
+def schedule(quotes: list[str], now_idx: int, qcol: int, n_rows: int, now_row: int):
     """Walk the loop once and record every state change as (time, value) lists."""
     rnd = random.Random(7)
-    quotes = cfg["now"]
     N = len(quotes)
     S = dict(mode=[(0, "NORMAL")], cmd=[(0, "")], showcmd=[(0, "")], mod=[(0, False)],
              cur=[(0, (0, 0, "block"))], quote={q: [] for q in quotes}, close=[(0, qcol + len(quotes[0]))],
-             runs=[], qwin={q: [] for q in quotes})
+             runs=[], qwin={q: [] for q in quotes}, fresh=[], quiet=[],
+             keys={k: [] for _, k in COMMAND_KEYS})
     S["quote"][quotes[0]].append((0, len(quotes[0])))
     shown_q, shown_from = quotes[0], 0.0
     t = 0.0
     navs = ["j", "search", "G"]
     for i in range(N):
         old, new = quotes[i], quotes[(i + 1) % N]
+        t += 0.4
+        S["quiet"].append(t)                     # a moment when an information key may go down
         t += 0.6
         nav = navs[i % 3]
         if nav == "j":
@@ -137,7 +104,7 @@ def schedule(cfg, now_idx: int, qcol: int, n_out: int):
                 S["cmd"].append((t + k * 0.13, s))
             t += 4 * 0.13 + 0.2
             S["mode"].append((t, "NORMAL"))
-            S["cur"].append((t, (now_idx, 4, "block")))
+            S["cur"].append((t, (now_idx, max(qcol - 12, 0), "block")))
         else:
             num = str(now_idx + 1)
             keys = [num[:k] for k in range(1, len(num) + 1)]
@@ -145,11 +112,12 @@ def schedule(cfg, now_idx: int, qcol: int, n_out: int):
                 S["showcmd"].append((t + k * 0.13, s))
             t += len(keys) * 0.13 + 0.1
             S["showcmd"].append((t, ""))
-            S["cur"].append((t, (now_idx, 4, "block")))
+            S["cur"].append((t, (now_idx, max(qcol - 12, 0), "block")))
         t += 0.45
         for k, s in enumerate(["c", "ci", 'ci"']):
             S["showcmd"].append((t + k * 0.12, s))
         t += 0.4
+        S["keys"]["change"].append(t - 0.06)
         S["showcmd"].append((t, ""))
         S["quote"][old].append((t, 0))
         S["close"].append((t, qcol))
@@ -157,13 +125,14 @@ def schedule(cfg, now_idx: int, qcol: int, n_out: int):
         S["cmd"].append((t, "-- INSERT --"))
         S["cur"].append((t, (now_idx, qcol, "bar")))
         S["mod"].append((t, True))
-        t += 0.3
+        t += 0.4
         for k in range(1, len(new) + 1):
             t += (0.11 if new[k - 1] == " " else 0.055) * rnd.uniform(0.6, 1.5)
             S["quote"][new].append((t, k))
             S["close"].append((t, qcol + k))
             S["cur"].append((t, (now_idx, qcol + k, "bar")))
         t += 0.45
+        S["keys"]["esc"].append(t - 0.06)
         S["mode"].append((t, "NORMAL"))
         S["cmd"].append((t, ""))
         S["cur"].append((t, (now_idx, qcol + len(new) - 1, "block")))
@@ -171,6 +140,7 @@ def schedule(cfg, now_idx: int, qcol: int, n_out: int):
         S["mode"].append((t, "COMMAND"))
         S["cmd"] += [(t, ":"), (t + 0.15, ":w")]
         t += 0.45
+        S["keys"]["write"].append(t - 0.06)
         S["mode"].append((t, "NORMAL"))
         S["cmd"].append((t, '"profile.py" written'))
         S["mod"].append((t, False))
@@ -181,12 +151,15 @@ def schedule(cfg, now_idx: int, qcol: int, n_out: int):
             S["cmd"].append((t, cmdline[:k]))
             t += 0.06
         t += 0.25
+        S["keys"]["run"].append(t - 0.06)
         S["mode"].append((t, "NORMAL"))
         S["runs"].append(t)
         # the `now` rows of the terminal swap at the moment their slot is reprinted
         S["qwin"][shown_q].append((shown_from, t))
-        shown_q, shown_from = new, t + 0.3 + (n_out + 0.5) * 0.045
-        t += 0.3 + (n_out + 2) * 0.045 + 2.6
+        shown_q, shown_from = new, t + 0.3 + now_row * PRINT
+        S["fresh"].append((shown_from, shown_from + 1.9))
+        t += 0.3 + n_rows * PRINT + 3.0
+        S["quiet"].append(t - 1.0)
         S["showcmd"] += [(t, "g"), (t + 0.12, "gg")]
         t += 0.24
         S["showcmd"].append((t, ""))
@@ -198,183 +171,228 @@ def schedule(cfg, now_idx: int, qcol: int, n_out: int):
     return S, P
 
 
-# ── render ──────────────────────────────────────────────────────────────────
-def render(cfg) -> str:
-    code, now_idx, qcol = build_code(cfg)
-    out_rows, now_rows = build_output(cfg)
-    n_now = max(len(r) for r in now_rows.values())
-    n_out = len(out_rows) + n_now + 3
-    S, P = schedule(cfg, now_idx, qcol, n_out)
-    tl = Timeline(P)
+# ── drawing ─────────────────────────────────────────────────────────────────
+class Scene:
+    """Editor, status line and terminal, placed by the caller. Desktop and phone differ only in where."""
 
-    for q in cfg["now"]:
-        if qcol + len(q) + 1 > (LEFT_W - CODE_X) / CW:
-            raise SystemExit(f"now-фраза слишком длинная для редактора: {q!r}")
+    def __init__(self, cfg, W: int, code, now_idx: int, qcol: int, n_rows: int, now_row: int):
+        self.quotes, self.code, self.now_idx, self.qcol, self.W = cfg["now"], code, now_idx, qcol, W
+        self.S, self.P = schedule(self.quotes, now_idx, qcol, n_rows, now_row)
+        self.tl = Timeline(self.P)
+        self.body: list[str] = []
+        self.defs: list[str] = []
 
-    term_rows_n = 4 + n_out + 1
-    rows = max(len(code), term_rows_n) + 1
-    ed_top = TOP + PAD
-    base = lambda i: ed_top + i * LH + 16
-    st_y = ed_top + rows * LH + 4
-    cmd_y = st_y + 26
-    H = cmd_y + 30
+    def add(self, s: str) -> None:
+        self.body.append(s)
 
-    body, defs = [], []
-    A = body.append
+    def states(self, key: str, draw) -> None:
+        """Every value of a state, visible while it holds."""
+        for s, iv in intervals(self.S[key], self.P).items():
+            if s != "":
+                o, a = self.tl.vis(iv)
+                self.add(f'<g opacity="{o}">{a}{draw(s)}</g>')
 
-    # frame
-    defs.append(f'<clipPath id="win"><rect width="{W}" height="{H}" rx="14"/></clipPath>')
-    A(f'<g clip-path="url(#win)"><rect width="{W}" height="{H}" fill="{C["bg"]}"/>')
+    def tabs(self, x: float, h: float, inactive: str = "", note: str = "") -> None:
+        W, tl, mod = self.W, self.tl, intervals(self.S["mod"], self.P).get(True, [])
+        self.add(f'<rect width="{W}" height="{h}" fill="{INK["bg"]}"/>'
+                 f'<rect y="{h - 1}" width="{W}" height="1" fill="{INK["edge"]}"/>'
+                 f'<rect x="{x}" y="{h - 2}" width="{10 * CW}" height="2" fill="{INK["blue"]}"/>'
+                 f'<text x="{x}" y="{h / 2 + 5}" fill="{INK["white"]}">profile.py</text>')
+        o, a = tl.vis(mod)
+        self.add(f'<circle cx="{x + 10 * CW + 12}" cy="{h / 2}" r="3.5" fill="{INK["blue"]}" opacity="{o}">{a}</circle>')
+        if inactive:
+            self.add(f'<text x="{x + 13.5 * CW}" y="{h / 2 + 5}" fill="{INK["dim"]}">{inactive}</text>')
+        if note:
+            self.add(f'<text x="{W - x}" y="{h / 2 + 5}" fill="{INK["dim"]}" text-anchor="end">{note}</text>')
 
-    # bufferline
-    A(f'<rect width="{W}" height="{TOP}" fill="{C["bg_dark"]}"/>')
-    A(f'<rect x="0" y="0" width="190" height="{TOP}" fill="{C["bg"]}"/>'
-      f'<rect x="0" y="{TOP-2}" width="190" height="2" fill="{C["blue"]}"/>')
-    A(f'<rect x="16" y="11" width="11" height="11" rx="3" fill="{C["blue"]}"/>'
-      f'<rect x="21" y="16" width="11" height="11" rx="3" fill="{C["yellow"]}"/>')
-    A(f'<text x="42" y="22" fill="{C["fg"]}" font-weight="700">profile.py</text>')
-    oi, os_ = tl.vis(intervals(S["mod"], P).get(True, []))
-    A(f'<circle cx="168" cy="17" r="4" fill="{C["orange"]}" opacity="{oi}">{os_}</circle>')
-    A(f'<text x="174" y="22" fill="{C["comment"]}" opacity="{1 - int(oi)}">×'
-      f'{tl.disc("opacity", [(t, 0 if v else 1) for t, v in S["mod"]])}</text>')
-    A(f'<text x="212" y="22" fill="{C["comment"]}">profile.toml</text>')
-    A(f'<text x="{W-18}" y="22" fill="{C["comment"]}" text-anchor="end">NVIM v0.11</text>')
+    def editor(self, y: float, w: float, gutter: float, code_x: float, n: int) -> None:
+        S, tl, P = self.S, self.tl, self.P
+        longest = max(self.quotes, key=len)
+        if code_x + (self.qcol + len(longest) + 1) * CW > w:
+            raise SystemExit(f"now-фраза слишком длинная для редактора (ширина {w:.0f}): {longest!r}")
+        base = lambda i: y + i * LH + 16
+        cur = S["cur"]
+        self.add(f'<rect y="{y}" width="{w}" height="{LH}" fill="{INK["edge"]}" opacity=".7">'
+                 f'{tl.disc("y", [(t, f"{y + c[0] * LH:.0f}") for t, c in cur])}</rect>')
+        self.add(f'<rect x="{code_x}" y="{y + 2}" width="{CW:.0f}" height="{LH - 4}" fill="{INK["blue"]}" opacity=".7">'
+                 f'{tl.disc("x", [(t, f"{code_x + c[1] * CW:.0f}") for t, c in cur])}'
+                 f'{tl.disc("y", [(t, f"{y + c[0] * LH + 2:.0f}") for t, c in cur])}'
+                 f'{tl.disc("width", [(t, f"{CW:.0f}" if c[2] == "block" else "2") for t, c in cur])}</rect>')
+        for i in range(n):
+            self.add(f'<text x="{gutter}" y="{base(i)}" fill="{INK["dim"]}" text-anchor="end">{i + 1}</text>')
+        for ln, iv in intervals([(t, c[0]) for t, c in cur], P).items():
+            o, a = tl.vis(iv)
+            self.add(f'<text x="{gutter}" y="{base(ln)}" fill="{INK["white"]}" text-anchor="end" opacity="{o}">{ln + 1}{a}</text>')
+        for i, toks in enumerate(self.code):
+            if toks:
+                self.add(tok_text(code_x, base(i), toks))
+        qx, ny = code_x + self.qcol * CW, base(self.now_idx)
+        for k, q in enumerate(self.quotes):
+            w0 = f"{len(q) * CW:.0f}" if k == 0 else "0"
+            ev = [(0, w0)] + [(t, f"{c * CW:.0f}") for t, c in S["quote"][q] if t > 0]
+            self.defs.append(f'<clipPath id="q{k}"><rect x="{qx:.0f}" y="{y + self.now_idx * LH}" height="{LH}" '
+                             f'width="{w0}">{tl.disc("width", ev)}</rect></clipPath>')
+            self.add(f'<text x="{qx:.0f}" y="{ny}" fill="{STR}" clip-path="url(#q{k})">{esc(q)}</text>')
+        cx = [(t, f"{code_x + c * CW:.0f}") for t, c in S["close"]]
+        self.add(f'<text x="{cx[0][1]}" y="{ny}" fill="{STR}">"{tl.disc("x", cx)}</text>')
 
-    # split + right winbar
-    A(f'<rect x="{LEFT_W}" y="{TOP}" width="1" height="{st_y-TOP}" fill="{C["border"]}"/>')
+    def status(self, y: float, x: float, note: str = "") -> None:
+        """Mode, file and position; the command area sits on the line below."""
+        S, W = self.S, self.W
+        self.add(f'<rect y="{y}" width="{W}" height="60" fill="{INK["bg"]}"/>'
+                 f'<rect y="{y}" width="{W}" height="1" fill="{INK["edge"]}"/>')
+        fills = [(t, MODE[m]) for t, m in S["mode"]]
+        self.add(f'<rect x="{x}" y="{y + 7}" width="78" height="20" rx="4" fill="{MODE["NORMAL"]}">'
+                 f'{self.tl.disc("fill", fills)}</rect>')
+        self.states("mode", lambda m: f'<text x="{x + 39}" y="{y + 21.5}" fill="{INK["bg"]}" font-weight="700" '
+                                      f'text-anchor="middle" style="font-size:13px">{m}</text>')
+        self.add(f'<text x="{x + 94}" y="{y + 22}" fill="{INK["gray"]}">profile.py</text>')
+        o, a = self.tl.vis(intervals(S["mod"], self.P).get(True, []))
+        self.add(f'<text x="{x + 94 + 11 * CW}" y="{y + 22}" fill="{INK["blue"]}" opacity="{o}">[+]{a}</text>')
+        if note:
+            self.add(f'<text x="{W - x - 7 * CW}" y="{y + 22}" fill="{INK["dim"]}" text-anchor="end">{note}</text>')
+        pos = intervals([(t, f"{c[0] + 1}:{c[1] + 1}") for t, c in S["cur"]], self.P)
+        for s, iv in pos.items():
+            o, a = self.tl.vis(iv)
+            self.add(f'<text x="{W - x}" y="{y + 22}" fill="{INK["gray"]}" text-anchor="end" opacity="{o}">{s}{a}</text>')
+        self.states("cmd", lambda s: f'<text x="{x}" y="{y + 49}" fill="{INK["soft"]}">{esc(s)}</text>')
+        self.states("showcmd", lambda s: f'<text x="{W - x}" y="{y + 49}" fill="{INK["blue"]}" '
+                                         f'text-anchor="end">{esc(s)}</text>')
 
-    # cursorline + cursor (behind text)
-    cur_ev = S["cur"]
-    ys = [(t, f"{ed_top + c[0]*LH:.0f}") for t, c in cur_ev]
-    A(f'<rect x="0" y="{ed_top}" width="{LEFT_W}" height="{LH}" fill="{C["bg_hl"]}">{tl.disc("y", ys)}</rect>')
-    xs = [(t, f"{CODE_X + c[1]*CW:.1f}") for t, c in cur_ev]
-    ws = [(t, f"{CW:.1f}" if c[2] == "block" else "2") for t, c in cur_ev]
-    cy = [(t, f"{ed_top + c[0]*LH + 2:.0f}") for t, c in cur_ev]
-    cursor = (f'<rect x="{CODE_X}" y="{ed_top+2}" width="{CW:.1f}" height="{LH-4}" fill="{C["fg"]}" opacity=".8">'
-              f'{tl.disc("x", xs)}{tl.disc("y", cy)}{tl.disc("width", ws)}</rect>')
-    A(cursor)
-
-    # gutter: line numbers (current one brighter) + git signs
-    for i in range(len(code)):
-        A(f'<text x="{GUT_NUM_X}" y="{base(i)}" fill="{C["gutter"]}" text-anchor="end">{i+1}</text>')
-    cur_lines = intervals([(t, c[0]) for t, c in cur_ev], P)
-    for ln, iv in cur_lines.items():
-        o, a = tl.vis(iv)
-        A(f'<text x="{GUT_NUM_X}" y="{base(ln)}" fill="{C["yellow"]}" font-weight="700" text-anchor="end" '
-          f'opacity="{o}">{ln+1}{a}</text>')
-    A(f'<rect x="6" y="{ed_top + now_idx*LH + 3}" width="3" height="{LH-6}" fill="{C["yellow"]}"/>')
-    stack_lines = [i for i, l in enumerate(code) if l and l[0][0] == "        "]
-    for i in stack_lines[-1:]:
-        A(f'<rect x="6" y="{ed_top + i*LH + 3}" width="3" height="{LH-6}" fill="{C["green"]}"/>')
-
-    # code
-    for i, toks in enumerate(code):
-        if toks:
-            A(tok_text(CODE_X, base(i), toks))
-    # animated phrase + closing quote on the `now` line
-    qx = CODE_X + qcol * CW
-    for k, q in enumerate(cfg["now"]):
-        ev = [(0, 0)] + S["quote"][q]
-        ev = [(t, f"{w*CW:.1f}") for t, w in ev]
-        w0 = ev[-1][1] if False else (f"{len(q)*CW:.1f}" if q == cfg["now"][0] else "0")
-        cid = f"q{k}"
-        defs.append(f'<clipPath id="{cid}"><rect x="{qx:.1f}" y="{ed_top}" height="{rows*LH}" width="{w0}">'
-                    f'{tl.disc("width", [(0, w0)] + [e for e in ev if e[0] > 0])}</rect></clipPath>')
-        A(f'<text x="{qx:.1f}" y="{base(now_idx)}" fill="{STR}" clip-path="url(#{cid})">{esc(q)}</text>')
-    cx = [(t, f"{CODE_X + c*CW:.1f}") for t, c in S["close"]]
-    A(f'<text x="{cx[0][1]}" y="{base(now_idx)}" fill="{STR}">"{tl.disc("x", cx)}</text>')
-
-    # ── terminal pane ──
-    A(f'<text x="{TERM_X}" y="{base(0)}" fill="{C["comment"]}" font-style="italic">term://~/profile//zsh</text>')
-    A(tok_text(TERM_X, base(2), [("~/profile", C["blue"], "b"), (" $ ", C["magenta"], "b"),
-                                  ("python profile.py", C["fg"])]))
-    runs = S["runs"]
-
-    def out_vis(k):
-        """visibility of output row k: hidden from each run until its print time"""
-        hide = [(r, r + 0.3 + k * 0.045) for r in runs]
+    def printed(self, k: float, markup: str) -> None:
+        """Terminal row k: gone from each run until its turn to print."""
         iv, start = [], 0.0
-        for a, b in hide:
-            iv.append((start, a))
-            start = b
-        iv.append((start, P + 1))
-        return tl.vis(iv)
+        for r in self.S["runs"]:
+            iv.append((start, r))
+            start = r + 0.3 + k * PRINT
+        o, a = self.tl.vis(iv + [(start, self.P + 1)])
+        self.add(f'<g opacity="{o}">{a}{markup}</g>')
 
-    r0 = 4
-    k = 0
-    for row in out_rows:
-        o, a = out_vis(k)
-        y = base(r0 + k)
-        if row["kind"] == "name":
-            A(f'<text x="{TERM_X}" y="{y+2}" fill="{C["blue"]}" font-weight="700" '
-              f'style="font-size:{FS+5}px;letter-spacing:1px" opacity="{o}">{esc(row["text"])}{a}</text>')
-        elif row["kind"] == "rule":
-            A(f'<rect x="{TERM_X}" y="{y-6}" width="{(TERM_COLS-4)*CW:.0f}" height="2" fill="{C["border"]}" '
-              f'opacity="{o}">{a}</rect>')
-        else:
-            A(f'<g opacity="{o}">{a}{tok_text(TERM_X, y, row["parts"])}</g>')
-        k += 1
-    # now rows: their own row-print visibility AND which phrase is current
-    for q, qrows in now_rows.items():
-        wins = S["qwin"][q]
-        for j, row in enumerate(qrows):
-            o, a = tl.vis(wins)
-            A(f'<g opacity="{o}">{a}{tok_text(TERM_X, base(r0 + k + j), row["parts"])}</g>')
-    k += n_now + 1
-    o, a = out_vis(k)
-    palette = [C["red"], C["orange"], C["yellow"], C["green"], C["teal"], C["cyan"], C["blue"], C["magenta"]]
-    blocks = "".join(f'<rect x="{TERM_X + i*30}" y="{base(r0+k)-14}" width="26" height="16" rx="2" fill="{c}"/>'
-                     for i, c in enumerate(palette))
-    A(f'<g opacity="{o}">{a}{blocks}</g>')
-    k += 2
-    o, a = out_vis(k)
-    A(f'<g opacity="{o}">{a}{tok_text(TERM_X, base(r0+k), [("~/profile", C["blue"], "b"), (" $ ", C["magenta"], "b")])}'
-      f'<rect class="blink" x="{TERM_X + 12*CW:.1f}" y="{base(r0+k)-13}" width="{CW:.1f}" height="17" fill="{C["fg"]}"/></g>')
+    def logo(self, x: float, y: float, cols: int, n: int, fs: float, lh: float, row0: float) -> None:
+        """The D key in its ASCII finish, printed row by row like the rest of the output."""
+        plate, legend = ascii_planes(x, y, cols * fs * .6, n * lh)
+        self.printed(row0, plate)
+        for j, line in enumerate(ascii_key(cols, n)):
+            spans = "".join(f'<tspan fill="{c}">{esc(s)}</tspan>' for s, c in line)
+            self.printed(row0 + j * lh / LH, f'<text x="{x}" y="{y + (j + .82) * lh:.1f}" font-weight="700" '
+                                             f'style="font-size:{fs}px">{spans}</text>')
+        self.printed(row0, legend)
 
-    # ── statusline ──
-    A(f'<rect x="0" y="{st_y}" width="{W}" height="26" fill="{C["bg_dark"]}"/>')
-    mode_col = {"NORMAL": C["blue"], "INSERT": C["green"], "COMMAND": C["yellow"]}
-    fills = [(t, mode_col[m]) for t, m in S["mode"]]
-    A(f'<rect x="0" y="{st_y}" width="96" height="26" fill="{C["blue"]}">{tl.disc("fill", fills)}</rect>')
-    for m, iv in intervals(S["mode"], P).items():
-        o, a = tl.vis(iv)
-        A(f'<text x="48" y="{st_y+18}" fill="{C["bg_dark"]}" font-weight="700" text-anchor="middle" '
-          f'opacity="{o}">{m}{a}</text>')
-    A(f'<rect x="96" y="{st_y}" width="92" height="26" fill="{C["bg_hl"]}"/>')
-    bx, by = 112, st_y + 6
-    A(f'<g fill="none" stroke="{C["magenta"]}" stroke-width="1.6"><circle cx="{bx}" cy="{by+2}" r="2"/>'
-      f'<circle cx="{bx}" cy="{by+12}" r="2"/><circle cx="{bx+8}" cy="{by+4}" r="2"/>'
-      f'<path d="M{bx} {by+4}v6M{bx+8} {by+6}q0 4 -8 5"/></g>')
-    A(f'<text x="128" y="{st_y+18}" fill="{C["magenta"]}">main</text>')
-    A(f'<text x="204" y="{st_y+18}" fill="{C["fg"]}">profile.py</text>')
-    oi, os_ = tl.vis(intervals(S["mod"], P).get(True, []))
-    A(f'<text x="{204 + 11*CW:.0f}" y="{st_y+18}" fill="{C["orange"]}" opacity="{oi}">[+]{os_}</text>')
-    A(f'<text x="{W-112}" y="{st_y+18}" fill="{C["comment"]}" text-anchor="end">utf-8 · python</text>')
-    A(f'<rect x="{W-100}" y="{st_y}" width="100" height="26" fill="{C["blue"]}">{tl.disc("fill", fills)}</rect>')
-    locs = intervals([(t, f"{c[0]+1}:{c[1]+1}") for t, c in cur_ev], P)
-    for s, iv in locs.items():
-        o, a = tl.vis(iv)
-        A(f'<text x="{W-50}" y="{st_y+18}" fill="{C["bg_dark"]}" font-weight="700" text-anchor="middle" '
-          f'opacity="{o}">{s}{a}</text>')
+    def now(self, x: float, y: float, w: float, cols: int, label: int) -> None:
+        """The row this whole scene is about; it stays marked for a moment after a run."""
+        n = max(len(wrap(q.split(), cols, " ")) for q in self.quotes)
+        o, a = self.tl.vis(self.S["fresh"])
+        self.add(f'<g opacity="{o}">{a}<rect x="{x - 10}" y="{y - 17}" width="{w}" height="{n * LH + 2}" rx="4" '
+                 f'fill="{INK["frost"]}" opacity=".13"/><rect x="{x - 10}" y="{y - 17}" width="2" height="{n * LH + 2}" '
+                 f'fill="{INK["frost"]}"/></g>')
+        for q in self.quotes:
+            o, a = self.tl.vis(self.S["qwin"][q])
+            text = "".join(f'<text x="{x + label * CW}" y="{y + j * LH}" fill="{INK["frost"]}">{esc(s)}</text>'
+                           for j, s in enumerate(wrap(q.split(), cols, " ")))
+            self.add(f'<g opacity="{o}">{a}<text x="{x}" y="{y}" fill="{INK["blue"]}">now</text>{text}</g>')
 
-    # ── cmdline + showcmd ──
-    for s, iv in intervals(S["cmd"], P).items():
-        if not s:
-            continue
-        o, a = tl.vis(iv)
-        col = C["fg"] if not s.startswith("-- ") else C["green"]
-        weight = ' font-weight="700"' if s.startswith("-- ") else ""
-        A(f'<text x="12" y="{cmd_y+19}" fill="{col}"{weight} opacity="{o}">{esc(s)}{a}</text>')
-    for s, iv in intervals(S["showcmd"], P).items():
-        if not s:
-            continue
-        o, a = tl.vis(iv)
-        A(f'<text x="{W-150}" y="{cmd_y+19}" fill="{C["fg_dark"]}" opacity="{o}">{esc(s)}{a}</text>')
+    def finish(self, H: float, label: str) -> str:
+        frame = f'<clipPath id="win"><rect width="{self.W}" height="{H}" rx="{RADIUS}"/></clipPath>'
+        body = (f'<g clip-path="url(#win)"><rect width="{self.W}" height="{H}" fill="{INK["raised"]}"/>'
+                f'{"".join(self.body)}</g>')
+        css = body_fonts(body) + ".blink{animation:blink 1.1s steps(1) infinite}@keyframes blink{50%{opacity:0}}"
+        return svg(self.W, H, label, css, frame + "".join(self.defs), body)
 
-    A("</g>")
-    A(f'<rect x=".5" y=".5" width="{W-1}" height="{H-1}" rx="14" fill="none" stroke="{C["border"]}"/>')
 
-    all_text = "".join(body) + "×·"
-    css = body_fonts(all_text, faces=((400, "normal"), (700, "normal"), (400, "italic")))
-    css += ".blink{animation:blink 1.1s steps(1) infinite}@keyframes blink{50%{opacity:0}}"
-    return svg(W, H, f'{cfg["name"]} — {cfg["grade"]} {cfg["role"]}', css, "".join(defs), "".join(body))
+def _prompt(x: float, y: float, cmd: str = "") -> str:
+    return tok_text(x, y, [("~/profile ", INK["blue"]), ("$ ", INK["lilac"]), (cmd, INK["white"])])
+
+
+def _label(cfg) -> str:
+    return (f'{cfg["name"]}, {cfg["role"]}. Neovim edits the now field of profile.py, runs it, '
+            f'and the terminal prints the updated profile.')
+
+
+def render(cfg) -> str:
+    W, split, top, pad = 1000, 560, 40, 14
+    code_x, tx = 62, split + 24
+    cols = int((W - tx - 14) // CW) - LABEL_COLS
+    code, now_idx, qcol = build_code(cfg, int((split - code_x - 8) // CW))
+    # terminal rows: 0 prompt, 2–9 logo and name, 11… facts, then `now`, a gap and the next prompt
+    facts = [(g["label"], g["items"], " · ") for g in cfg["stack"]] + [("focus", cfg["focus"].split(), " ")]
+    lines = [(lab if k == 0 else "", chunk) for lab, items, sep in facts
+             for k, chunk in enumerate(wrap(items, cols, sep))]
+    now_row = 11 + len(lines)
+    n_now = max(len(wrap(q.split(), cols, " ")) for q in cfg["now"])
+    last = now_row + n_now + 1
+    n = max(len(code), last + 1)
+    sc = Scene(cfg, W, code, now_idx, qcol, last + 1, now_row)
+    y0 = top + pad
+    base = lambda i: y0 + i * LH + 16
+    st_y = y0 + n * LH + pad
+
+    sc.add(f'<rect x="{split}" y="{top}" width="{W - split}" height="{st_y - top}" fill="{INK["bg"]}"/>')
+    sc.tabs(INSET, top, "profile.toml", "NVIM v0.11")
+    sc.editor(y0, split, INSET, code_x, len(code))
+
+    sc.add(_prompt(tx, base(0), "python profile.py"))
+    sc.logo(tx, y0 + 2 * LH - 6, 34, 21, 7.9, 8.4, 2)
+    sc.printed(5, f'<text x="{tx + 184}" y="{base(5)}" fill="{INK["white"]}" font-weight="700" '
+                  f'style="font-size:20px">{esc(cfg["name"])}</text>')
+    sc.printed(6, f'<text x="{tx + 184}" y="{base(6) + 4}" fill="{INK["gray"]}">{esc(cfg["role"])}</text>')
+    for k, (lab, chunk) in enumerate(lines):
+        sc.printed(11 + k, tok_text(tx, base(11 + k), [(lab.ljust(LABEL_COLS), INK["blue"]), (chunk, INK["soft"])]))
+    sc.now(tx, base(now_row), W - tx - 4, cols, LABEL_COLS)
+    sc.printed(last, _prompt(tx, base(last)) + f'<rect class="blink" x="{tx + 12 * CW}" y="{base(last) - 13}" '
+                                               f'width="{CW:.0f}" height="17" fill="{INK["gray"]}"/>')
+    sc.status(st_y, INSET, "utf-8 · python")
+
+    # ── the keyboard: information keys on the left, the keys Neovim is receiving on the right ──
+    deck, kh, gap, cmd_w = st_y + 60, 46, 8, 100
+    labels = [b["value"] for b in cfg["badges"]]
+    left_w = W - 2 * INSET - 2 * cmd_w - gap - 28
+    grid = key_rows(labels, left_w, 17, gap)
+    row_y = [deck + 24 + r * (kh + 14) for r in range(2)]
+    H = row_y[1] + kh + 30
+    sc.add(f'<rect y="{deck}" width="{W}" height="{H - deck}" fill="{INK["bg"]}"/>'
+           f'<rect y="{deck}" width="{W}" height="1" fill="{INK["edge"]}"/>')
+    slots, idx = sc.S["quiet"], 0
+    for r, row in enumerate(grid):
+        x = INSET
+        for lab, w in row:
+            sc.add(keycap(sc.tl, x, row_y[r], w, kh, lab, [slots[idx * len(slots) // len(labels)]]))
+            x, idx = x + w + gap, idx + 1
+    for i, (lab, key) in enumerate(COMMAND_KEYS):
+        sc.add(keycap(sc.tl, W - INSET - 2 * cmd_w - gap + (i % 2) * (cmd_w + gap), row_y[i // 2], cmd_w, kh, lab,
+                      sc.S["keys"][key], action=True))
+    return sc.finish(H, _label(cfg))
+
+
+def render_mobile(cfg) -> str:
+    """A shorter file and the same story: edit, save, run, read the result."""
+    W, top, x = 440, 38, 24
+    code = [[("# profile.py", CMT, "i")],
+            [("name", ID), (" = ", PUN)] + _quoted(cfg["name"]),
+            [("role", ID), (" = ", PUN)] + _quoted(cfg["role"]),
+            [("focus", ID), (" = ", PUN)] + _quoted(cfg["focus"]),
+            [("now", ID), (" = ", PUN), ('"', STR)]]
+    cols = int((W - 2 * x) // CW) - 5
+    n = len(code)
+    sc = Scene(cfg, W, code, n - 1, 7, 11, 8)
+    y0 = top + 12
+    st_y = y0 + n * LH + 12
+    ty = st_y + 60 + 14
+    base = lambda i: ty + i * LH + 16
+    kh, gap = 46, 8
+    ky = base(8) + 4 + max(len(wrap(q.split(), cols, " ")) for q in cfg["now"]) * LH + 6
+    H = ky + kh + 26
+    sc.tabs(x, top)
+    sc.editor(y0, W, x, x + 14, n)
+    sc.status(st_y, x)
+    sc.add(f'<rect y="{st_y + 60}" width="{W}" height="{H - st_y - 60}" fill="{INK["bg"]}"/>'
+           f'<rect y="{st_y + 60}" width="{W}" height="1" fill="{INK["edge"]}"/>')
+    sc.add(_prompt(x, base(0), "python profile.py"))
+    sc.logo(x, ty + 2 * LH - 10, 28, 17, 7.6, 8, 2)
+    sc.printed(4, f'<text x="{x + 150}" y="{base(3) + 14}" fill="{INK["white"]}" font-weight="700" '
+                  f'style="font-size:20px">{esc(cfg["name"])}</text>')
+    sc.printed(5, f'<text x="{x + 150}" y="{base(4) + 18}" fill="{INK["gray"]}">{esc(cfg["role"])}</text>')
+    sc.now(x, base(8) + 4, W - 2 * x + 20, cols, 5)
+    w = (W - 2 * x - 3 * gap) / 4
+    for i, (lab, key) in enumerate(COMMAND_KEYS):
+        sc.add(keycap(sc.tl, x + i * (w + gap), ky, w, kh, lab, sc.S["keys"][key], action=True))
+    return sc.finish(H, _label(cfg))

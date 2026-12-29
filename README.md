@@ -1,53 +1,83 @@
 <!-- Картинки между метками ENGINE пересобирает движок (python -m engine build). -->
 <!-- Текст вне меток можно править как угодно. -->
 
-<!-- ENGINE:DIV_PROFILE:START -->
+<!-- ENGINE:HERO:START -->
 <p align="center">
-  <img src="./assets/div_profile.svg" alt="profile" width="100%"/>
+  <picture>
+    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="./assets/hero.mobile.still.svg"/>
+    <source media="(max-width: 640px)" srcset="./assets/hero.mobile.svg"/>
+    <source media="(prefers-reduced-motion: reduce)" srcset="./assets/hero.still.svg"/>
+    <img src="./assets/hero.svg" alt="DavoDev. Python &amp; AI · Open Source · YouTube" width="100%"/>
+  </picture>
 </p>
-<!-- ENGINE:DIV_PROFILE:END -->
+<!-- ENGINE:HERO:END -->
 
-<!-- ENGINE:BADGES:START -->
-<p align="center">
-  <img src="./assets/badges.svg" alt="badges" width="100%"/>
-</p>
-<!-- ENGINE:BADGES:END -->
+I'm David Chapanyan, a Python backend and AI engineer. I build payment systems, where a duplicated event can mean
+a duplicated payout. I work on open source because I love it, and I run
+[DavoDev on YouTube](https://www.youtube.com/@DavoDeveloper).
+
+On the AI side, I take embedding models and agents to production and build RAG with semantic and hybrid search
+on pgvector and Qdrant. I started out in application security and still love it.
 
 <!-- ENGINE:NVIM:START -->
 <p align="center">
-  <img src="./assets/nvim.svg" alt="David Chapanyan" width="100%"/>
+  <picture>
+    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="./assets/nvim.mobile.still.svg"/>
+    <source media="(max-width: 640px)" srcset="./assets/nvim.mobile.svg"/>
+    <source media="(prefers-reduced-motion: reduce)" srcset="./assets/nvim.still.svg"/>
+    <img src="./assets/nvim.svg" alt="David Chapanyan, Backend &amp; AI Engineer. Neovim edits the now field of profile.py, runs it, and the terminal prints the updated profile." width="100%"/>
+  </picture>
 </p>
 <!-- ENGINE:NVIM:END -->
 
 <!-- ENGINE:DIV_PROJECTS:START -->
 <p align="center">
-  <img src="./assets/div_projects.svg" alt="projects" width="100%"/>
+  <picture>
+    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="./assets/div_projects.mobile.still.svg"/>
+    <source media="(max-width: 640px)" srcset="./assets/div_projects.mobile.svg"/>
+    <source media="(prefers-reduced-motion: reduce)" srcset="./assets/div_projects.still.svg"/>
+    <img src="./assets/div_projects.svg" alt="02 · PROJECTS" width="100%"/>
+  </picture>
 </p>
 <!-- ENGINE:DIV_PROJECTS:END -->
 
-### 🧩 Algorithms
+### [Algorithms](https://github.com/tsfEmpaty/Algorithms)
 
-[**Algorithms**](https://github.com/tsfEmpaty/Algorithms): solutions to classic problems from AlgoExpert,
-Grokking Algorithms, LeetCode, NeetCode and Codewars, in Python. Every solution is a self-contained folder
-with a write-up and its time/space complexity. The goal is intuition for patterns, not memorized answers.
-The card keeps itself up to date: the solved counters and the code come straight from the repo every day.
+My solutions to classic problems in Python, from AlgoExpert and Grokking Algorithms so far, with LeetCode, NeetCode
+and Codewars to come. Every solution has its own folder with a write-up and its time and space complexity.
+I'm after intuition for the patterns, not memorized answers.
+
+The solved counts and the code on the card come straight from the repo and refresh daily. The submission is a replay.
 
 <!-- ENGINE:ALGORITHMS:START -->
 <p align="center">
-  <a href="https://github.com/tsfEmpaty/Algorithms"><img src="./assets/algorithms.svg" alt="tsfEmpaty/Algorithms" width="100%"/></a>
+  <a href="https://github.com/tsfEmpaty/Algorithms">
+  <picture>
+    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="./assets/algorithms.mobile.still.svg"/>
+    <source media="(max-width: 640px)" srcset="./assets/algorithms.mobile.svg"/>
+    <source media="(prefers-reduced-motion: reduce)" srcset="./assets/algorithms.still.svg"/>
+    <img src="./assets/algorithms.svg" alt="tsfEmpaty/Algorithms: 23 problems solved (15 easy, 4 medium, 3 hard, 1 unrated). Animated walkthrough of Longest Peak, Shift Linked List, Nth Fibonacci." width="100%"/>
+  </picture>
+  </a>
 </p>
 <!-- ENGINE:ALGORITHMS:END -->
 
-### 💜 Aura Dark for Logseq
+### [Aura Dark for Logseq](https://github.com/tsfEmpaty/logseq-aura-dark-theme)
 
-[**logseq-aura-dark-theme**](https://github.com/tsfEmpaty/logseq-aura-dark-theme): a deep purple dark theme
-for [Logseq](https://logseq.com), ported from the Aura Dark VS Code theme. It paints the whole UI (sidebars,
-menus, command palette, pages), works with both the `--ls-*` and the newer `--lx-*` token sets, styles code
-blocks as window cards and bundles Hack Nerd Font, so glyphs render without installing anything.
-Install it from the Logseq Marketplace: Themes → "Aura Dark".
+A deep purple theme for the whole [Logseq](https://logseq.com) UI, ported from Aura Dark for VS Code.
+To install it, open the Logseq Marketplace, go to Themes and pick "Aura Dark".
 
 <!-- ENGINE:AURA:START -->
 <p align="center">
-  <a href="https://github.com/tsfEmpaty/logseq-aura-dark-theme"><img src="./assets/aura.svg" alt="tsfEmpaty/logseq-aura-dark-theme" width="100%"/></a>
+  <a href="https://github.com/tsfEmpaty/logseq-aura-dark-theme">
+  <picture>
+    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="./assets/aura.mobile.still.svg"/>
+    <source media="(max-width: 640px)" srcset="./assets/aura.mobile.svg"/>
+    <source media="(prefers-reduced-motion: reduce)" srcset="./assets/aura.still.svg"/>
+    <img src="./assets/aura.svg" alt="Aura Dark for Logseq: a Logseq page in the theme, with purple links, a task being checked off and a block being typed." width="100%"/>
+  </picture>
+  </a>
 </p>
 <!-- ENGINE:AURA:END -->
+
+My videos are on [YouTube](https://www.youtube.com/@DavoDeveloper).

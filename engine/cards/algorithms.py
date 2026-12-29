@@ -1,275 +1,271 @@
-"""Algorithms repo as a LeetCode-style card.
+"""Algorithms repo as a judge page: solved ring, difficulty bars and sources on the left,
+the editor with Run / Submit and a verdict on the right.
 
-Left: solved ring (easy / medium / hard) and per-source chips — live numbers from stats.
-Right: the code editor "submits" the showcase solutions in turn: lines appear,
-Submit is pressed, Pending → Judging → Accepted with the solution's own complexity note.
-The loop starts and ends on the first problem already accepted, so t=0 is a full frame.
+Counts, sources and code are live repo data from stats; the submission is a demonstration.
+Each showcase problem appears line by line, the Submit key goes down, Pending → Judging →
+Accepted with the complexity note from that very solution. The loop starts and ends on the
+first problem already accepted, so t=0 is a full frame.
 """
 from __future__ import annotations
 
 import math
 import re
 
-from ..kit import Timeline, body_fonts, esc, intervals, star, svg, tok_text
+from ..kit import INK, INSET, RADIUS, Timeline, body_fonts, esc, intervals, star, svg, tok_text
+from ..stats import CODE_LINES
+from .keyboard import keycap
 
-W = 1000
-LC = dict(
-    bg="#1a1a1a", panel="#262626", head="#303030", border="#3a3a3a", track="#3a3a3a",
-    fg="#eff1f6", fg2="#9da3ae", dim="#62666d", orange="#ffa116", green="#2cbb5d",
-    easy="#00b8a3", medium="#ffc01e", hard="#ff375f", other="#5c6370",
-)
-SYN = dict(kw="#c586c0", ctl="#569cd6", fn="#dcdcaa", builtin="#4ec9b0", str="#ce9178",
-           num="#b5cea8", cmt="#6a9955", fg="#d4d4d4", pun="#d4d4d4")
-DIFF_LABEL = dict(easy="Easy", medium="Med.", hard="Hard")
+CFS, LH = 14, 21                                 # code font size and line height
+CW = CFS * .6
+SMALL = f' style="font-size:{CFS}px"'
+PAD = 28                                         # panel edge to text
+DIFF = dict(easy=("Easy", INK["frost"]), medium=("Medium", INK["blue"]), hard=("Hard", INK["lilac"]))
+LINE = 0.16                                      # seconds between code lines
 
-# layout
-PY, PH = 64, 350
-LX, LW = 16, 392
-RX, RW = 420, 564
-H = PY + PH + 16
-CFS, CLH = 12.5, 18.5            # code font size / line height
-CODE_Y = PY + 98                 # baseline of the first code line
-GUT_X, CODE_X = RX + 34, RX + 46
-RES_Y = PY + PH - 62             # top of the result strip
-N_VIS = int((RES_Y - 8 - (CODE_Y - 14)) // CLH)   # code lines that fit above it
-
-KW = {"def", "class", "return", "lambda", "yield", "import", "from", "as", "pass", "global", "nonlocal"}
-CTL = {"if", "elif", "else", "for", "while", "in", "not", "and", "or", "is", "break", "continue",
-       "try", "except", "finally", "with", "None", "True", "False"}
+KW = {"def", "class", "return", "lambda", "yield", "import", "from", "as", "pass", "global", "nonlocal",
+      "if", "elif", "else", "for", "while", "in", "not", "and", "or", "is", "break", "continue",
+      "try", "except", "finally", "with", "None", "True", "False"}
 BUILTIN = {"len", "range", "abs", "max", "min", "sum", "sorted", "enumerate", "zip", "list", "dict",
-           "set", "int", "str", "float", "print", "self"}
+           "set", "int", "str", "float", "print"}
 TOKEN = re.compile(r"(#.*)|('[^']*'|\"[^\"]*\")|(\b\d+\b)|([A-Za-z_]\w*)|(\s+)|(.)")
 
 
 def highlight(line: str) -> list[tuple]:
-    """A tiny Python highlighter: comments, strings, numbers, keywords, calls."""
+    """A tiny Python highlighter in the profile editor's colours."""
     out: list[tuple] = []
     for m in TOKEN.finditer(line):
-        cmt, s, num, word, ws, other = m.groups()
-        if cmt:
-            col = SYN["cmt"]
-        elif s:
-            col = SYN["str"]
-        elif num:
-            col = SYN["num"]
-        elif word:
-            nxt = line[m.end():m.end() + 1]
-            col = (SYN["kw"] if word in KW else SYN["ctl"] if word in CTL else
-                   SYN["builtin"] if word in BUILTIN else SYN["fn"] if nxt == "(" else SYN["fg"])
+        cmt, s, num, word, ws, _ = m.groups()
+        if word:
+            called = line[m.end():m.end() + 1] == "("
+            col = INK["lilac"] if word in KW else INK["blue"] if word in BUILTIN or called else INK["white"]
         else:
-            col = SYN["fg"] if ws else SYN["pun"]
-        text = m.group()
+            col = INK["dim"] if cmt else INK["frost"] if s or num else INK["white"] if ws else "#8791ab"
         if out and out[-1][1] == col:
-            out[-1] = (out[-1][0] + text, col)
+            out[-1] = (out[-1][0] + m.group(), col)
         else:
-            out.append((text, col))
+            out.append((m.group(), col))
     return out
 
 
-def schedule(n: int, code_lens: list[int]):
+def excerpt(code: list[str], n: int) -> list[str]:
+    """At most n lines; a longer solution ends in a note instead of stopping mid-air."""
+    if len(code) <= n and len(code) < CODE_LINES:
+        return code
+    kept = code[:n - 1]
+    while kept and not kept[-1].strip():
+        kept.pop()
+    return kept + ["    # … the rest is in the repo"]
+
+
+def schedule(code_lens: list[int]):
     """Problems are shown in order 0 (accepted at t=0), 1, …, n-1, 0 again — seamless loop."""
-    S = dict(prob=[(0, 0)], res=[(0, "accepted")], press=[(0, 0)], bar=[(0, 0)],
-             lines={k: [] for k in range(n)})
-    S["lines"][0].append([0, None])                # problem 0 fully written at t=0
-    t = 2.6
+    n = len(code_lens)
+    S = dict(prob=[(0, 0)], res=[(0, "accepted")], press=[], bar=[(0, 0)], start={}, line=[(0, code_lens[0] - 1)])
+    t = 4.0
     for k in list(range(1, n)) + [0]:
-        prev = (k - 1) % n
-        for iv in S["lines"][prev]:
-            if iv[1] is None:
-                iv[1] = t
         S["prob"].append((t, k))
         S["res"].append((t, "idle"))
+        S["line"].append((t, 0))
         t += 0.4
-        S["lines"][k].append([t, None])            # lines reveal one by one from here
-        S.setdefault("reveal", {})[k] = t
-        t += code_lens[k] * 0.16 + 0.7
-        S["press"] += [(t, 1), (t + 0.22, 0)]
+        S["start"][k] = t
+        S["line"] += [(t + i * LINE, i) for i in range(code_lens[k])]
+        t += code_lens[k] * LINE + 0.8
+        S["press"].append(t)
         t += 0.25
         S["res"].append((t, "pending"))
         t += 0.6
         S["res"].append((t, "judging"))
-        for step in range(1, 11):
-            S["bar"].append((t + step * 0.12, step / 10))
+        S["bar"] += [(t + step * 0.12, step / 10) for step in range(1, 11)]
         t += 1.35
         S["res"].append((t, "accepted"))
         S["bar"].append((t, 0))
-        t += 3.6 if k else 1.0                     # last hold is short: it continues into t=0's hold
-    P = round(t, 2)
-    return S, P
+        t += 4.6 if k else 1.0                   # the last hold is short: it continues into t=0's hold
+    return S, round(t, 2)
+
+
+def _overlap(a, b):
+    return [(max(x0, y0), min(x1, y1)) for x0, x1 in a for y0, y1 in b if max(x0, y0) < min(x1, y1)]
+
+
+def _counts(st: dict, spec: dict) -> tuple[list[tuple[str, str, int]], list[tuple[str, int]]]:
+    """(difficulty rows, source rows). Problems outside a difficulty folder are counted as unrated."""
+    diffs = [(name, col, st["by_diff"][d]) for d, (name, col) in DIFF.items()]
+    if (rest := st["total"] - sum(st["by_diff"].values())) > 0:
+        diffs.append(("Unrated", INK["slate"], rest))
+    return diffs, [(label, st["by_source"].get(src, 0)) for src, label in spec["sources"].items()]
+
+
+def _panel(x: float, y: float, w: float, h: float) -> str:
+    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{INK["raised"]}"/>'
+
+
+def _header(spec, meta, x: float, right: float, y: float, fs: float, facts: list[str]) -> str:
+    """Repo mark and name on the left, stars and facts on the right. y is the baseline."""
+    owner, name = spec["repo"].split("/")
+    text = " · ".join([str(meta["stars"])] + facts)
+    return (f'<rect x="{x}" y="{y - 20}" width="26" height="26" rx="6" fill="{INK["blue"]}"/>'
+            f'<path d="M{x + 10} {y - 12}l-5 5 5 5M{x + 16} {y - 12}l5 5-5 5" fill="none" stroke="{INK["bg"]}" '
+            f'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
+            f'<text class="s" x="{x + 38}" y="{y}" style="font-size:{fs}px"><tspan fill="{INK["gray"]}">{esc(owner)}</tspan>'
+            f'<tspan fill="{INK["dim"]}"> / </tspan><tspan fill="{INK["white"]}">{esc(name)}</tspan></text>'
+            f'<text x="{right}" y="{y}" fill="{INK["gray"]}" text-anchor="end"{SMALL}>{esc(text)}</text>'
+            + star(right - len(text) * CW - 13, y - 5, 6.5, INK["lilac"]))
+
+
+def _ring(cx: float, cy: float, r: float, total: int, diffs, fs: float) -> str:
+    circ, acc = 2 * math.pi * r, 0.0
+    out = [f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{INK["edge"]}" stroke-width="6"/>']
+    for _, col, cnt in diffs:
+        seg = circ * cnt / max(total, 1)
+        if cnt:
+            out.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{col}" stroke-width="6" '
+                       f'stroke-dasharray="{max(seg - 4, 1):.1f} {circ:.1f}" stroke-dashoffset="{-acc:.1f}" '
+                       f'transform="rotate(-90 {cx} {cy})"/>')
+        acc += seg
+    out.append(f'<text class="s" x="{cx}" y="{cy + fs * .22:.1f}" fill="{INK["white"]}" text-anchor="middle" '
+               f'style="font-size:{fs}px">{total}</text>'
+               f'<text x="{cx}" y="{cy + fs * .22 + 19:.1f}" fill="{INK["gray"]}" text-anchor="middle"{SMALL}>solved</text>')
+    return "".join(out)
+
+
+def _solved(x: float, y: float, w: float, total: int, diffs, sources, r: float, step: float) -> tuple[str, float]:
+    """Ring, difficulty bars and source chips inside x…x+w. Returns the markup and its bottom edge."""
+    out = [f'<text x="{x}" y="{y + 34}" fill="{INK["gray"]}">Solved problems</text>']
+    A = out.append
+    top, bx = y + 72, x + 2 * r + 34
+    bw, most = x + w - bx, max(c for _, _, c in diffs) or 1
+    A(_ring(x + r + 3, top + (len(diffs) - 1) * step / 2, r, total, diffs, 38))
+    for i, (name, col, cnt) in enumerate(diffs):
+        yy = top + i * step
+        A(f'<text x="{bx}" y="{yy}" fill="{col}">{name}</text>'
+          f'<text x="{bx + bw}" y="{yy}" fill="{INK["white"]}" font-weight="700" text-anchor="end">{cnt}</text>'
+          f'<rect x="{bx}" y="{yy + 9}" width="{bw}" height="4" rx="2" fill="{INK["edge"]}"/>')
+        if cnt:
+            A(f'<rect x="{bx}" y="{yy + 9}" width="{bw * cnt / most:.1f}" height="4" rx="2" fill="{col}"/>')
+    sy = top + (len(diffs) - 1) * step + 36
+    A(f'<rect x="{x}" y="{sy}" width="{w}" height="1" fill="{INK["edge"]}"/>'
+      f'<text x="{x}" y="{sy + 29}" fill="{INK["gray"]}">Sources</text>')
+    cx, cy = x, sy + 43
+    for label, cnt in sources:
+        val = str(cnt) if cnt else "soon"
+        cw = (len(label) + 1 + len(val)) * CW + 20
+        if cx > x and cx + cw > x + w:
+            cx, cy = x, cy + 34
+        A(f'<rect x="{cx:.1f}" y="{cy}" width="{cw:.1f}" height="26" rx="6" fill="{INK["edge"]}"/>'
+          + tok_text(cx + 10, cy + 18, [(label + " ", INK["white"] if cnt else INK["gray"]),
+                                        (val, INK["blue"] if cnt else INK["dim"], "b" if cnt else "")], SMALL))
+        cx += cw + 8
+    return "".join(out), cy + 26
+
+
+def _editor(tl: Timeline, S, probs, x: float, y: float, w: float, h: float, n: int, wide: bool) -> str:
+    """Code tab with Run / Submit, the numbered problem, its code and the result strip."""
+    P, out = tl.P, []
+    A = out.append
+    right = x + w - (PAD if wide else 16)
+    code_x = x + (40 if wide else 36)
+    tx, gutter = code_x if wide else x + 16, code_x - 12
+    head, code_y, ry = 56, y + 104, y + h - 60
+    A(_panel(x, y, w, h))
+    A(f'<path d="M{x} {y + head}v{8 - head}a8 8 0 0 1 8-8h{w - 16}a8 8 0 0 1 8 8v{head - 8}z" '
+      f'fill="{INK["edge"]}" opacity=".5"/><rect x="{x}" y="{y + head}" width="{w}" height="1" fill="{INK["edge"]}"/>')
+    A(tok_text(tx, y + 34, [("</>", INK["frost"], "b"), (" Code", INK["white"], "b"), ("  Python3", INK["dim"])]))
+    sub, run = (96, 72) if wide else (84, 58)
+    A(keycap(tl, right - sub, y + 7, sub, 40, "Submit", S["press"], fs=15, action=True, hold=.22))
+    A(keycap(tl, right - sub - 8 - run, y + 7, run, 40, "Run", [], fs=15))
+
+    shown = intervals(S["prob"], P)
+    line_y = [(t, f"{code_y + i * LH}") for t, i in S["line"]]
+    A(f'<rect x="{x}" y="{line_y[0][1]}" width="{w}" height="{LH}" fill="{INK["edge"]}" opacity=".6">'
+      f'{tl.disc("y", line_y)}</rect>')
+    for i in range(n):
+        A(f'<text x="{gutter}" y="{code_y + i * LH + 15}" fill="{INK["dim"]}" text-anchor="end"{SMALL}>{i + 1}</text>')
+    for k, p in enumerate(probs):
+        name, col = DIFF[p["difficulty"]]
+        title = f'{k + 1}. {p["name"]}'
+        px = tx + len(title) * 9.6 + 14
+        o, a = tl.vis(shown[k])
+        A(f'<g opacity="{o}">{a}<text x="{tx}" y="{y + 88}" fill="{INK["white"]}" font-weight="700" '
+          f'style="font-size:16px">{esc(title)}</text>'
+          f'<rect x="{px:.1f}" y="{y + 71}" width="{len(name) * CW + 18:.1f}" height="24" rx="6" fill="{col}" fill-opacity=".16"/>'
+          f'<text x="{px + 9:.1f}" y="{y + 88}" fill="{col}"{SMALL}>{name}</text></g>')
+        for i, line in enumerate(p["lines"]):
+            if line.strip():
+                ivs = [(a_ if a_ == 0 else S["start"][k] + i * LINE, b_) for a_, b_ in shown[k]]
+                o, a = tl.vis(ivs)
+                A(f'<g opacity="{o}">{a}{tok_text(code_x, code_y + i * LH + 15, highlight(line), SMALL)}</g>')
+
+    res, ty = intervals(S["res"], P), ry + 36
+    A(f'<rect x="{x}" y="{ry}" width="{w}" height="1" fill="{INK["edge"]}"/>')
+    for state, word, col in (("idle", "Writing solution…", INK["dim"]), ("pending", "Pending…", INK["gray"])):
+        o, a = tl.vis(res[state])
+        A(f'<text x="{tx}" y="{ty}" fill="{col}" opacity="{o}" style="font-size:17px">{word}{a}</text>')
+    o, a = tl.vis(res["judging"])
+    bw = 200 if wide else 160
+    bar = tl.disc("width", [(t, f"{bw * v:.0f}") for t, v in S["bar"]])
+    A(f'<g opacity="{o}">{a}<text x="{tx}" y="{ty}" fill="{INK["blue"]}" style="font-size:17px">Judging</text>'
+      f'<rect x="{tx + 92}" y="{ty - 8}" width="{bw}" height="5" rx="2.5" fill="{INK["edge"]}"/>'
+      f'<rect x="{tx + 92}" y="{ty - 8}" width="0" height="5" rx="2.5" fill="{INK["blue"]}">{bar}</rect></g>')
+    o, a = tl.vis(res["accepted"])
+    A(f'<text x="{tx}" y="{ty}" fill="{INK["frost"]}" font-weight="700" opacity="{o}" '
+      f'style="font-size:{20 if wide else 17}px">Accepted{a}</text>')
+    gap = 10
+    bx = tx + (124 if wide else 98)
+    cell = (right - bx - gap) / 2
+    for k, p in enumerate(probs):                # each note belongs to its own problem
+        o, a = tl.vis(_overlap(res["accepted"], shown[k]))
+        notes = [s.strip().rsplit(" ", 1)[0] for s in p["complexity"].split("|")] if "|" in p["complexity"] else []
+        cells = "".join(
+            f'<rect x="{cx:.1f}" y="{ry + 13}" width="{cell:.1f}" height="34" rx="6" fill="{INK["edge"]}"/>'
+            f'<text x="{cx + 12:.1f}" y="{ty - 1}" fill="{INK["gray"]}"{SMALL}>{lab}</text>'
+            f'<text x="{cx + cell - 12:.1f}" y="{ty - 1}" fill="{INK["white"]}" font-weight="700" text-anchor="end">{esc(val)}</text>'
+            for j, (lab, val) in enumerate(zip(("Time", "Space"), notes)) for cx in [bx + j * (cell + gap)])
+        A(f'<g opacity="{o}">{a}{cells}</g>')
+    return "".join(out)
+
+
+def _card(W: float, H: float, label: str, body: str) -> str:
+    body = f'<rect width="{W}" height="{H}" rx="{RADIUS}" fill="{INK["bg"]}"/>{body}'
+    return svg(W, H, label, body_fonts(body), "", body)
+
+
+def _setup(cfg, n_vis: int, cols: int):
+    st, spec = cfg["stats"]["algorithms"], cfg["algorithms"]
+    order = {path: i for i, path in enumerate(spec["showcase"])}      # config order wins over the cache
+    probs = [dict(p, lines=excerpt(p["code"], n_vis))
+             for p in sorted(st["showcase"], key=lambda p: order.get(p["path"], len(order)))]
+    probs = [p for p in probs if max(map(len, p["lines"])) <= cols]
+    if not probs:
+        raise SystemExit(f"algorithms.showcase: нет решений, которые помещаются в {cols} колонок")
+    S, P = schedule([len(p["lines"]) for p in probs])
+    diffs, sources = _counts(st, spec)
+    label = (f'{spec["repo"]}: {st["total"]} problems solved ('
+             + ", ".join(f"{c} {n.lower()}" for n, _, c in diffs) + "). Animated walkthrough of "
+             + ", ".join(p["name"] for p in probs) + ".")
+    return st, spec, cfg["stats"]["repos"][spec["repo"]], probs, S, Timeline(P), diffs, sources, label
 
 
 def render(cfg) -> str:
-    st = cfg["stats"]["algorithms"]
-    spec = cfg["algorithms"]
-    meta = cfg["stats"]["repos"][spec["repo"]]
-    probs = st["showcase"]
-    if not probs:
-        raise SystemExit("algorithms.showcase пуст — нечего показывать")
-    n = len(probs)
-    for p in probs:
-        p["code"] = p["code"][:N_VIS]
-    n_lines = max(len(p["code"]) for p in probs)
-    S, P = schedule(n, [len(p["code"]) for p in probs])
-    tl = Timeline(P)
-    body, defs = [], []
-    A = body.append
-
-    A(f'<rect width="{W}" height="{H}" rx="14" fill="{LC["bg"]}"/>')
-
-    # ── top bar ──
-    A(f'<rect x="20" y="15" width="24" height="24" rx="6" fill="{LC["orange"]}"/>'
-      f'<path d="M29 22l-4 5 4 5M35 22l4 5-4 5" fill="none" stroke="{LC["bg"]}" stroke-width="2.2" '
-      f'stroke-linecap="round" stroke-linejoin="round"/>')
-    owner, name = spec["repo"].split("/")
-    A(tok_text(56, 33, [(owner, LC["fg2"]), (" / ", LC["dim"]), (name, LC["fg"], "b")],
-               ' style="font-size:17px"'))
-    A(f'<text x="{56 + (len(owner) + len(name) + 3) * 17 * 0.6 + 14:.0f}" y="32" fill="{LC["dim"]}" '
-      f'style="font-size:12px">{esc(spec.get("tagline", ""))}</text>')
-    meta_txt = " · ".join(x for x in (meta["language"], meta["license"]) if x and x != "NOASSERTION")
-    A(f'<text x="{W - 24}" y="32" fill="{LC["fg2"]}" text-anchor="end" style="font-size:13px">'
-      f'{meta["stars"]} · {esc(meta_txt)}</text>')
-    sx = W - 24 - (len(meta_txt) + 3 + len(str(meta["stars"]))) * 13 * 0.6 - 10
-    A(star(sx, 27, 7, LC["medium"]))
-
-    # ── left panel: solved ring + sources ──
-    A(f'<rect x="{LX}" y="{PY}" width="{LW}" height="{PH}" rx="10" fill="{LC["panel"]}"/>')
-    A(f'<text x="{LX + 20}" y="{PY + 30}" fill="{LC["fg2"]}" style="font-size:13px">Solved problems</text>')
-    total = st["total"]
-    by = st["by_diff"]
-    parts = [(by[d], LC[d]) for d in ("easy", "medium", "hard")]
-    other = total - sum(by.values())
-    if other > 0:
-        parts.append((other, LC["other"]))
-    rcx, rcy, r = LX + 96, PY + 130, 60
-    circ = 2 * math.pi * r
-    A(f'<circle cx="{rcx}" cy="{rcy}" r="{r}" fill="none" stroke="{LC["track"]}" stroke-width="7"/>')
-    acc, gapl = 0.0, 5.0
-    for cnt, col in parts:
-        if not cnt:
-            continue
-        seg = circ * cnt / max(total, 1)
-        L = max(seg - gapl, 1)
-        A(f'<circle cx="{rcx}" cy="{rcy}" r="{r}" fill="none" stroke="{col}" stroke-width="7" '
-          f'stroke-linecap="round" stroke-dasharray="{L:.1f} {circ:.1f}" stroke-dashoffset="{-acc:.1f}" '
-          f'transform="rotate(-90 {rcx} {rcy})">'
-          f'<animate attributeName="stroke-dasharray" values="0 {circ:.1f};{L:.1f} {circ:.1f}" dur="1.4s" '
-          f'begin="0s" fill="freeze" calcMode="spline" keySplines=".2 .7 .3 1"/></circle>')
-        acc += seg
-    A(f'<text x="{rcx}" y="{rcy + 6}" fill="{LC["fg"]}" font-weight="700" text-anchor="middle" '
-      f'style="font-size:34px">{total}</text>')
-    A(f'<text x="{rcx}" y="{rcy + 26}" fill="{LC["fg2"]}" text-anchor="middle" style="font-size:12px">solved</text>')
-    bx, bw = LX + 196, 172
-    top = max(by.values()) or 1
-    for i, d in enumerate(("easy", "medium", "hard")):
-        y = PY + 82 + i * 48
-        A(f'<text x="{bx}" y="{y}" fill="{LC[d]}" style="font-size:13px">{DIFF_LABEL[d] if d != "medium" else "Medium"}</text>')
-        A(f'<text x="{bx + bw}" y="{y}" fill="{LC["fg"]}" font-weight="700" text-anchor="end" '
-          f'style="font-size:13px">{by[d]}</text>')
-        A(f'<rect x="{bx}" y="{y + 9}" width="{bw}" height="5" rx="2.5" fill="{LC["track"]}"/>')
-        w = bw * by[d] / top
-        if w:
-            A(f'<rect x="{bx}" y="{y + 9}" width="{w:.1f}" height="5" rx="2.5" fill="{LC[d]}">'
-              f'<animate attributeName="width" values="0;{w:.1f}" dur="1.2s" begin="0s" fill="freeze" '
-              f'calcMode="spline" keySplines=".2 .7 .3 1"/></rect>')
-    A(f'<rect x="{LX + 20}" y="{PY + 222}" width="{LW - 40}" height="1" fill="{LC["border"]}"/>')
-    A(f'<text x="{LX + 20}" y="{PY + 246}" fill="{LC["fg2"]}" style="font-size:12px">Sources</text>')
-    cx0, cx, cy = LX + 20, LX + 20, PY + 258
-    for src, label in spec["sources"].items():
-        cnt = st["by_source"].get(src, 0)
-        val = str(cnt) if cnt else "soon"
-        w = (len(label) + 1 + len(val)) * 12 * 0.6 + 20
-        if cx + w > LX + LW - 16:
-            cx, cy = cx0, cy + 30
-        A(f'<rect x="{cx:.1f}" y="{cy}" width="{w:.1f}" height="24" rx="12" fill="{LC["head"]}"/>')
-        A(tok_text(cx + 10, cy + 16, [(label + " ", LC["fg"] if cnt else LC["fg2"]),
-                                      (val, LC["orange"] if cnt else LC["dim"], "b" if cnt else "")],
-                   ' style="font-size:12px"'))
-        cx += w + 8
-
-    # ── right panel: editor ──
-    A(f'<rect x="{RX}" y="{PY}" width="{RW}" height="{PH}" rx="10" fill="{LC["panel"]}"/>')
-    defs.append(f'<clipPath id="ph"><rect x="{RX}" y="{PY}" width="{RW}" height="38" rx="10"/></clipPath>')
-    A(f'<g clip-path="url(#ph)"><rect x="{RX}" y="{PY}" width="{RW}" height="38" fill="{LC["head"]}"/></g>')
-    A(f'<rect x="{RX}" y="{PY + 37}" width="{RW}" height="1" fill="{LC["border"]}"/>')
-    A(tok_text(RX + 16, PY + 24, [("</>", LC["green"], "b"), ("  Code", LC["fg"], "b")], ' style="font-size:13px"'))
-    A(f'<text x="{RX + 112}" y="{PY + 24}" fill="{LC["dim"]}" style="font-size:13px">Python3</text>')
-    # Run / Submit buttons
-    A(f'<rect x="{RX + RW - 176}" y="{PY + 7}" width="70" height="24" rx="6" fill="{LC["border"]}"/>'
-      f'<text x="{RX + RW - 141}" y="{PY + 23}" fill="{LC["fg"]}" text-anchor="middle" style="font-size:12px">Run</text>')
-    press = [(t, LC["green"] if not v else "#1f8a43") for t, v in S["press"]]
-    A(f'<rect x="{RX + RW - 98}" y="{PY + 7}" width="84" height="24" rx="6" fill="{LC["green"]}">'
-      f'{tl.disc("fill", press)}</rect>'
-      f'<text x="{RX + RW - 56}" y="{PY + 23}" fill="#fff" font-weight="700" text-anchor="middle" '
-      f'style="font-size:12px">Submit</text>')
-
-    prob_iv = intervals(S["prob"], P)
-    for k, p in enumerate(probs):
-        o, a = tl.vis(prob_iv.get(k, []))
-        dl = DIFF_LABEL[p["difficulty"]]
-        title_w = len(f"{k + 1}. {p['name']}") * 14 * 0.6
-        pill = (f'<rect x="{RX + 16 + title_w + 12:.1f}" y="{PY + 50}" width="{len(dl) * 7.2 + 18:.1f}" height="20" '
-                f'rx="10" fill="{LC[p["difficulty"]]}" fill-opacity=".16"/>'
-                f'<text x="{RX + 16 + title_w + 21:.1f}" y="{PY + 64}" fill="{LC[p["difficulty"]]}" '
-                f'style="font-size:12px">{dl}</text>')
-        A(f'<g opacity="{o}">{a}<text x="{RX + 16}" y="{PY + 65}" fill="{LC["fg"]}" font-weight="700" '
-          f'style="font-size:14px">{k + 1}. {esc(p["name"])}</text>{pill}</g>')
-
-    # gutter
-    for i in range(n_lines):
-        A(f'<text x="{GUT_X}" y="{CODE_Y + i * CLH:.1f}" fill="{LC["dim"]}" text-anchor="end" '
-          f'style="font-size:{CFS}px">{i + 1}</text>')
-    defs.append(f'<clipPath id="code"><rect x="{CODE_X - 2}" y="{PY + 40}" width="{RX + RW - CODE_X - 12}" '
-                f'height="{RES_Y - PY - 44}"/></clipPath>')
-    code = []
-    for k, p in enumerate(probs):
-        start = S["reveal"][k]
-        for i, line in enumerate(p["code"]):
-            if not line.strip():
-                continue
-            # the t=0 block is already written; every other one reveals line by line
-            ivs = [(a_ if a_ == 0 else start + i * 0.16, P + 1 if b_ is None else b_)
-                   for a_, b_ in S["lines"][k]]
-            o, a = tl.vis(ivs)
-            code.append(f'<g opacity="{o}">{a}{tok_text(CODE_X, CODE_Y + i * CLH, highlight(line), f" style=\"font-size:{CFS}px\"")}</g>')
-    A(f'<g clip-path="url(#code)">{"".join(code)}</g>')
-
-    # result strip
-    A(f'<rect x="{RX}" y="{RES_Y}" width="{RW}" height="1" fill="{LC["border"]}"/>')
-    res = intervals(S["res"], P)
-    ry = RES_Y + 38
-    o, a = tl.vis(res.get("idle", []))
-    A(f'<text x="{RX + 16}" y="{ry}" fill="{LC["dim"]}" opacity="{o}" style="font-size:13px">'
-      f'Writing solution…{a}</text>')
-    o, a = tl.vis(res.get("pending", []))
-    A(f'<text x="{RX + 16}" y="{ry}" fill="{LC["fg2"]}" opacity="{o}" style="font-size:14px">Pending…{a}</text>')
-    o, a = tl.vis(res.get("judging", []))
-    bar = [(t, f"{200 * v:.0f}") for t, v in S["bar"]]
-    A(f'<g opacity="{o}">{a}<text x="{RX + 16}" y="{ry}" fill="{LC["medium"]}" style="font-size:14px">Judging</text>'
-      f'<rect x="{RX + 104}" y="{ry - 8}" width="200" height="6" rx="3" fill="{LC["track"]}"/>'
-      f'<rect x="{RX + 104}" y="{ry - 8}" width="0" height="6" rx="3" fill="{LC["medium"]}">{tl.disc("width", bar)}</rect></g>')
-    acc_iv = res.get("accepted", [])
-    o, a = tl.vis(acc_iv)
-    A(f'<g opacity="{o}">{a}<text x="{RX + 16}" y="{ry + 1}" fill="{LC["green"]}" font-weight="700" '
-      f'style="font-size:18px">Accepted</text></g>')
-    # complexity boxes: problem k's note, during its accepted window
-    for k, p in enumerate(probs):
-        note = p["complexity"] or "O(?) time | O(?) space"
-        tm, sp = (s.strip().rsplit(" ", 1)[0] for s in note.split("|")) if "|" in note else (note, "")
-        mine = _overlap(acc_iv, prob_iv.get(k, []))
-        o, a = tl.vis(mine)
-        boxes = []
-        for j, (lab, val) in enumerate((("Time", tm), ("Space", sp))):
-            x = RX + 196 + j * 182
-            boxes.append(f'<rect x="{x}" y="{RES_Y + 14}" width="170" height="36" rx="8" fill="{LC["head"]}"/>'
-                         f'<text x="{x + 12}" y="{RES_Y + 37}" fill="{LC["fg2"]}" style="font-size:12px">{lab}</text>'
-                         f'<text x="{x + 158}" y="{RES_Y + 38}" fill="{LC["fg"]}" font-weight="700" text-anchor="end" '
-                         f'style="font-size:14px">{esc(val)}</text>')
-        A(f'<g opacity="{o}">{a}{"".join(boxes)}</g>')
-
-    A(f'<rect x=".5" y=".5" width="{W - 1}" height="{H - 1}" rx="14" fill="none" stroke="{LC["border"]}"/>')
-    out = "".join(body)
-    return svg(W, H, f"{spec['repo']} — {total} solved", body_fonts(out), "".join(defs), out)
+    W, x, py, n = 1000, INSET - PAD, 70, 10      # x: panel edge, so that panel text lands on INSET
+    rx, right = 358, W - (INSET - PAD)
+    st, spec, meta, probs, S, tl, diffs, sources, label = _setup(cfg, n, int((right - rx - 40 - 8) // CW))
+    h = 104 + n * LH + 14 + 60
+    solved, bottom = _solved(INSET, py, rx - 12 - PAD - INSET, st["total"], diffs, sources, 46, 40)
+    h = max(h, bottom + 24 - py)
+    facts = [v for v in (meta["language"], meta["license"]) if v and v != "NOASSERTION"]
+    head = (_header(spec, meta, INSET, W - INSET, 44, 21, facts)
+            + f'<text x="{rx + 40}" y="44" fill="{INK["dim"]}"{SMALL}>{esc(spec["tagline"])}</text>')
+    return _card(W, py + h + x, label, head + _panel(x, py, rx - 12 - x, h) + solved
+                 + _editor(tl, S, probs, rx, py, right - rx, h, n, True))
 
 
-def _overlap(a: list[tuple[float, float]], b: list[tuple[float, float]]) -> list[tuple[float, float]]:
-    return [(max(x0, y0), min(x1, y1)) for x0, x1 in a for y0, y1 in b if max(x0, y0) < min(x1, y1)]
+def render_mobile(cfg) -> str:
+    W, x, py, n = 440, 8, 88, 7
+    inset, w = x + 16, W - 2 * x
+    st, spec, meta, probs, S, tl, diffs, sources, label = _setup(cfg, n, int((w - 36 - 8) // CW))
+    solved, bottom = _solved(inset, py, w - 32, st["total"], diffs, sources, 48, 36)
+    ey, h = bottom + 18 + 10, 104 + n * LH + 12 + 60
+    head = (_header(spec, meta, inset, W - inset, 40, 21, [])
+            + f'<text x="{inset}" y="70" fill="{INK["dim"]}"{SMALL}>{esc(spec["tagline"])}</text>')
+    return _card(W, ey + h + x, label, head + _panel(x, py, w, bottom + 18 - py) + solved
+                 + _editor(tl, S, probs, x, ey, w, h, n, False))
